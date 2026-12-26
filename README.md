@@ -16,6 +16,7 @@ Arch Linux ARM userspace packages for the Teclast P30 (P5Y6, UMS9230), intended 
 | [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview and JPEG snapshots | 960×540, front and rear, live frame counter |
 | [p30-vsp-encode](p30-vsp-encode/) | NV12 to Annex B H.264 | Needs the locally prepared AVC encoder |
 | [p30-chrome-vsp](p30-chrome-vsp/) | NV12 GBM allocation fallback for Chrome | H.264 Baseline CBR, requires libva-sprd-vsp 0.1.0-2 |
+| [p30-chromium](p30-chromium/) | Native ARM64 Chromium with VA-API and P30 GBM | Build candidate only, browser not yet compiled or tested |
 | [p30-chrome](p30-chrome/) | Local packaging recipe for official ARM64 Chrome | Requires separately installed VA-API drivers and proprietary runtime libraries |
 
 ## Build and Install
