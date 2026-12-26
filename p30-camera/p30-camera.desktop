@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=P30 Fast Camera
+Name[zh_CN]=P30 流畅相机
+Icon=camera-photo
+Exec=p30-camera
+Categories=AudioVideo;Video;Photography;
+Terminal=false

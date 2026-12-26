@@ -13,7 +13,10 @@ Arch Linux ARM userspace packages for the Teclast P30 (P5Y6, UMS9230), intended 
 | [p30-control-center](p30-control-center/) | Charging, brightness, CPU, camera, switch to Android | Privileged operations rely on existing sudo permissions. Switching camera mode restarts WirePlumber |
 | [p30-denial-profile](p30-denial-profile/) | Denial desktop and power-key policy | Depends on the Denial package |
 | [p30-mesa](p30-mesa/) | Experimental PanVK graphics stack | Replaces Mesa and other system components; optional. Prepare rollback packages first |
-| [p30-chrome](p30-chrome/) | Local packaging recipe for official ARM64 Chrome | Requires separately installed VA-API drivers and proprietary runtime libraries; hardware encoding is not yet implemented |
+| [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview and JPEG snapshots | 960×540, front and rear, live frame counter |
+| [p30-vsp-encode](p30-vsp-encode/) | NV12 to Annex B H.264 | Needs the locally prepared AVC encoder |
+| [p30-chrome-vsp](p30-chrome-vsp/) | NV12 GBM allocation fallback for Chrome | H.264 Baseline CBR, requires libva-sprd-vsp 0.1.0-2 |
+| [p30-chrome](p30-chrome/) | Local packaging recipe for official ARM64 Chrome | Requires separately installed VA-API drivers and proprietary runtime libraries |
 
 ## Build and Install
 
@@ -36,3 +39,68 @@ Board-level packages are based on the device/root of p30-mainline and are packag
 ## Releases
 
 No pacman repository is provided. Source code and recipes are released via Git, and installation packages are attached separately to Releases. Licenses are governed by each PKGBUILD and upstream notices.
+
+## P30 camera and hardware encoding
+
+Launch **P30 Fast Camera** (P30 流畅相机) or run `p30-camera --front`. The
+960×540 preview samples the newest PipeWire frame on each GTK frame clock tick.
+The counter measures newly drawn frames. Photos use the preview resolution and
+are saved as JPEG in Pictures, falling back to HOME. Use Snapshot for recording.
+Close one camera client before starting another.
+
+`p30-vsp-encode` needs p30-vsp-vendor, access to the system DMA heap and
+/dev/sprd_vsp, and the separately prepared P5Y6 AVC encoder. From p30-mainline,
+use your own copy of the stock vendor library on a machine with llvm-readelf.
+
+```sh
+python3 vsp/prepare_decoder.py prepared /path/to/libomx_avcenc_hw_sprd.so
+# On the tablet after copying the prepared file
+sudo install -m644 prepared/libomx_avcenc_hw_sprd.so /usr/lib/p30/vsp/
+ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=30 -frames:v 60 -pix_fmt nv12 -f rawvideo - | p30-vsp-encode 1280x720 sample.h264
+ffprobe -v error -count_frames -show_entries stream=width,height,nb_read_frames sample.h264
+```
+
+Supported raw NV12 sizes are 640x480, 960x544 and 1280x720 at 30 fps.
+The output path must be new. The elementary stream contains no audio.
+The command uses the VSP directly. Browser support requires a separate VA-API path.
+No proprietary codecs are included.
+
+## P30 H.264 hardware encoding
+
+Use your own P5Y6 vendor encoder. Prepare it with the updated
+`vsp/prepare_decoder.py` from p30-mainline, then install the converted
+`libomx_avcenc_hw_sprd.so` next to `libp30.so` in `/usr/lib/p30/vsp`.
+The encoder is optional and is not included in the public packages.
+The tested input is linear NV12, constrained baseline, CBR, up to 1280×720.
+Use raw Annex B output. The encoder generates its own headers. The FFmpeg
+packed-header warning is expected.
+
+```sh
+ffmpeg -vaapi_device /dev/dri/renderD128 -f lavfi -i testsrc2=s=640x360:r=30 \
+  -vf format=nv12,hwupload -frames:v 45 -c:v h264_vaapi \
+  -profile:v constrained_baseline -b:v 800k -bf 0 sample.h264
+ffprobe -v error -count_frames -show_entries stream=width,height,nb_read_frames sample.h264
+```
+
+For Chrome 159 ARM64 install p30-chrome-vsp from p30-packages after updating
+libva-sprd-vsp. Exit all Chrome processes and reopen from the desktop. The
+desktop override selects the P30 GBM backend and AcceleratedVideoEncoder
+only for Chrome. Removing p30-chrome-vsp restores the stock desktop entry.
+For direct testing from the driver repository use
+
+```sh
+GBM_BACKEND=p30 GBM_BACKENDS_PATH=/usr/lib/p30/gbm python tests/p30_browser_vaapi_test.py --only chrome
+```
+
+Use WebCodecs with `codec: 'avc1.42001f'`, `bitrateMode: 'constant'` and
+`hardwareAcceleration: 'prefer-hardware'`. At 640×360 and 800 kbit/s the
+test checks 12 decoded black/white frames and counts VSP interrupts.
+Default variable bitrate, H.264 Main, VP8 and VP9 encoding are unsupported.
+Arch Linux ARM Chromium 159.0.8154.112 returned unsupported for the same
+CBR test with zero VSP interrupts. The working result applies to Google Chrome
+159.0.8154.112. WebRTC negotiation and individual sites remain untested.
+
+On existing P30 installations with /usr/lib/dri aliases pointing into
+/usr/lib/aarch64-linux-gnu/dri, build the driver package from packaging/arch
+with `P30_DRIVER_DIR=/usr/lib/aarch64-linux-gnu/dri makepkg`. On a stock Arch
+layout, use the default directory. Keep your previous package for rollback.

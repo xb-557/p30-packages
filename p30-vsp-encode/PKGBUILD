@@ -1,0 +1,13 @@
+pkgname=p30-vsp-encode
+pkgver=1
+pkgrel=1
+pkgdesc='P30 IP20 hardware H.264 encoder for raw NV12 input'
+arch=(aarch64)
+depends=(python p30-vsp-vendor)
+source=(p30-vsp-encode vsp_io.py)
+sha256sums=('SKIP' 'SKIP')
+
+package() {
+    install -Dm755 p30-vsp-encode "$pkgdir/usr/bin/p30-vsp-encode"
+    install -Dm644 vsp_io.py "$pkgdir/usr/lib/p30-vsp-encode/vsp_io.py"
+}

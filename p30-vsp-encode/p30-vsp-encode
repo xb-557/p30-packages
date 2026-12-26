@@ -1,0 +1,128 @@
+#!/usr/bin/python3 -I
+# Encode stdin (raw NV12, 30 fps) to an exclusive Annex B H.264 file.
+import argparse
+import ctypes as c
+import hashlib
+import os
+from pathlib import Path
+import struct
+import sys
+
+sys.path.insert(0, "/usr/lib/p30-vsp-encode")
+from vsp_io import Buffer, irq_count
+
+parser = argparse.ArgumentParser(description="Encode NV12 stdin at 30 fps to H.264")
+parser.add_argument("size", choices=("640x480", "960x544", "1280x720"))
+parser.add_argument("output")
+args = parser.parse_args()
+root = Path("/usr/lib/p30/vsp")
+codec = root / "libomx_avcenc_hw_sprd.so"
+if (
+    hashlib.sha256(codec.read_bytes()).hexdigest()
+    != "af2b14c62bcc98a14a158531ccbdcea20e5d7cf7cb78a5cdb93ae5b16870756f"
+):
+    raise RuntimeError("Expected prepared P5Y6 AVC encoder")
+c.CDLL(str(root / "libp30.so"), mode=c.RTLD_GLOBAL)
+l = c.CDLL(str(codec))
+# Pinned LP64 vendor ABI. Keep handles and DMA mappings alive until release.
+h = (c.c_ulong * 32)()
+m = c.create_string_buffer(2**21)
+buf = (c.c_ulong * 5)(c.addressof(m), 0, len(m))
+
+
+def run(fn, *a):
+    r = getattr(l, "H264Enc" + fn)(h, *a)
+
+    if r:
+        raise RuntimeError(fn)
+
+
+run("PreInit", buf)
+fd, ip = struct.unpack_from("<i8xi", m, 8)
+if ip != 20 or os.readlink(f"/proc/self/fd/{fd}") != "/dev/sprd_vsp":
+    raise RuntimeError("Expected P30 VSP IP20")
+heap = os.open("/dev/dma_heap/system", os.O_RDWR)
+stream, extra, frame = [Buffer(heap, 4 << 20) for _ in range(3)]
+for b in stream, extra, frame:
+    b.map_vsp(fd)
+
+
+@c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_uint, c.POINTER(c.c_ulong))
+def alloc(_, size, out):
+
+    if size > len(extra.mem):
+        return -1
+    out[0], out[1], out[2] = extra.ptr, extra.dev, len(extra.mem)
+    return 0
+
+
+h[6] = c.cast(alloc, c.c_void_p).value
+st = (c.c_ulong * 128)()
+st[0], st[32], st[64] = stream.ptr, stream.dev, len(stream.mem)
+w, y = map(int, args.size.split("x"))
+info = (c.c_int * 32)(w, y, w, y, 0, 0, 2)
+run("Init", st, info, (c.c_int * 16)())
+
+try:
+    conf = (c.c_int * 32)(0, 3000000, 30, 29, 0, 25, 27)
+    conf[16:20] = [10, 40, 10, 40]
+    run("SetConf", conf)
+    output = (c.c_ulong * 128)()
+    inp = (c.c_ulong * 256)()
+    inp[:6] = [frame.ptr, frame.ptr + w * y, 0, frame.dev, frame.dev + w * y, 0]
+
+    def emit():
+        n = output[64]
+        if output[0] != stream.ptr or not 5 <= n <= len(stream.mem):
+            raise RuntimeError("Invalid VSP output")
+        stream.sync(1)
+        try:
+            video.write(bytes([0, 0, 0, 1]) + stream.mem[4:n])
+        finally:
+            stream.sync(5)
+
+    length = w * y * 3 // 2
+    start = irq_count()
+    count = 0
+    with open(args.output, "xb") as video:
+        while True:
+            data = sys.stdin.buffer.read(length)
+            if not data:
+                break
+            if len(data) != length:
+                raise ValueError("Truncated NV12 frame")
+            if count == 0:
+                for header in (1, 0):
+                    run("GenHeader", output, header)
+                    emit()
+            frame.sync(2)
+            frame.mem[:length] = data
+            frame.sync(6)
+            struct.pack_into(
+                "<9I",
+                inp,
+                0x600,
+                (count * 1000 // 30) & 0xFFFFFFFF,
+                0,
+                0,
+                w,
+                y,
+                0,
+                0,
+                3000000,
+                2,
+            )
+            run("StrmEncode", inp, output)
+            emit()
+            count += 1
+    if not count:
+        raise ValueError("Empty input")
+    end = irq_count()
+    print(
+        "frames",
+        count,
+        "VSP IRQ delta",
+        end - start if None not in (start, end) else "unknown",
+    )
+finally:
+    run("Release")
