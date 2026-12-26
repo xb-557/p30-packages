@@ -1,16 +1,17 @@
 pkgname=p30-camera
 pkgver=1
-pkgrel=1
-pkgdesc='Low latency P30 PipeWire camera preview and still capture'
+pkgrel=2
+pkgdesc='Low latency P30 PipeWire camera preview, JPEG and H.264 recording'
 arch=(aarch64)
 license=('GPL-2.0-only')
-depends=(gtk3 gst-plugins-base gst-plugin-pipewire p30-libcamera)
+depends=(ffmpeg libva gtk3 gst-plugins-base gst-plugin-pipewire p30-libcamera)
+optdepends=('libva-sprd-vsp>=0.1.0-2: H.264 recording with prepared AVC runtime')
 source=(preview.c p30-camera.desktop)
-sha256sums=('SKIP' 'SKIP')
+sha256sums=('724dae6274d61a71a38e84669f87ea781717824faa46f0ac4a93798105ee3203' '4041cf037ffe0a77f9fe685b8be103b141ef269e72a1fd2cc881539e2de7daf7')
 
 build() {
     cc $CPPFLAGS $CFLAGS -Wall preview.c -o p30-camera $LDFLAGS \
-        $(pkg-config --cflags --libs gtk+-3.0 gstreamer-app-1.0 gstreamer-video-1.0)
+        $(pkg-config --cflags --libs gtk+-3.0 gstreamer-app-1.0 gstreamer-video-1.0) -lm
 }
 
 package() {

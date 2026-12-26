@@ -13,7 +13,7 @@ Arch Linux ARM userspace packages for the Teclast P30 (P5Y6, UMS9230), intended 
 | [p30-control-center](p30-control-center/) | Charging, brightness, CPU, camera, switch to Android | Privileged operations rely on existing sudo permissions. Switching camera mode restarts WirePlumber |
 | [p30-denial-profile](p30-denial-profile/) | Denial desktop, scheduling, proxy and power-key policy | Depends on the Denial package |
 | [p30-mesa](p30-mesa/) | Experimental PanVK graphics stack | Replaces Mesa and other system components; optional. Prepare rollback packages first |
-| [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview and JPEG snapshots | 960×540, front and rear, live frame counter |
+| [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview, JPEG and silent H.264 MP4 | 960×540, front and rear, live frame counter |
 | [p30-vsp-encode](p30-vsp-encode/) | NV12 to Annex B H.264 | Needs the locally prepared AVC encoder |
 | [p30-chrome-vsp](p30-chrome-vsp/) | NV12 GBM allocation fallback for Chrome | H.264 Baseline CBR, requires libva-sprd-vsp 0.1.0-2 |
 | [p30-chromium](p30-chromium/) | Native ARM64 Chromium with VA-API and P30 GBM | Build candidate only, browser not yet compiled or tested |
@@ -46,7 +46,13 @@ No pacman repository is provided. Source code and recipes are released via Git, 
 Launch **P30 Fast Camera** (P30 流畅相机) or run `p30-camera --front`. The
 960×540 preview samples the newest PipeWire frame on each GTK frame clock tick.
 The counter measures newly drawn frames. Photos use the preview resolution and
-are saved as JPEG in Pictures, falling back to HOME. Use Snapshot for recording.
+are saved as JPEG in Pictures, falling back to HOME. Version 1-2 records silent 960×540 H.264 MP4 files in Videos (HOME fallback).
+It uses FFmpeg h264_vaapi and requires libva-sprd-vsp 0.1.0-2 or later plus
+the prepared AVC encoder described below. Stop recording before switching
+cameras. Closing the window also finalizes the video. Brightness and warmth
+apply to preview, JPEG and MP4 after libcamera's automatic gain and white
+balance. Reset restores the original pixels. These adjustments do not change
+the sensor exposure time. Use Snapshot for alternative capture modes.
 Close one camera client before starting another.
 
 `p30-vsp-encode` needs p30-vsp-vendor, access to the system DMA heap and

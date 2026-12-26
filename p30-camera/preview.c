@@ -4,6 +4,9 @@
 #include <gst/video/video.h>
 #include <glib/gstdio.h>
 #include <unistd.h>
+#include <math.h>
+#include <signal.h>
+#include <string.h>
 
 static GtkWidget *view, *status;
 static GstElement *pipeline;
@@ -12,6 +15,219 @@ static GstSample *sample;
 static gboolean front, fresh;
 static gint64 since;
 static unsigned frames;
+
+static GtkWidget *record_button, *switch_button, *light, *warmth;
+static GSubprocess *encoder;
+static gboolean writing, finishing, failed, closing;
+static char *filename;
+static gint64 record_start;
+static guint watchdog;
+static unsigned written;
+
+static void message(const char *text)
+{
+    gtk_label_set_text(GTK_LABEL(status), text);
+    since = g_get_monotonic_time();
+    frames = 0;
+}
+
+// libcamera still owns sensor exposure and automatic white balance.
+// Apply display gain and red/blue trim to a private copy, never a camera buffer.
+static GstSample *adjust(GstSample *src)
+{
+    double ev = gtk_range_get_value(GTK_RANGE(light));
+    double tint = gtk_range_get_value(GTK_RANGE(warmth));
+    if (ev == 0 && tint == 0)
+        return src;
+    GstVideoInfo info;
+    GstCaps *caps = gst_sample_get_caps(src);
+    if (!gst_video_info_from_caps(&info, caps))
+        return src;
+    GstBuffer *copy = gst_buffer_copy_deep(gst_sample_get_buffer(src));
+    GstVideoFrame frame;
+    if (!copy || !gst_video_frame_map(&frame, &info, copy, GST_MAP_READWRITE)) {
+        gst_clear_buffer(&copy);
+        return src;
+    }
+    guint8 lut[3][256];
+    double gain = exp2(ev);
+    for (int c = 0; c < 3; c++)
+        for (int i = 0; i < 256; i++)
+            lut[c][i] = MIN(255., i * gain * (1 + (c - 1) * tint / 100.) + .5);
+    for (int y = 0; y < info.height; y++) {
+        guint8 *p = (guint8 *)GST_VIDEO_FRAME_PLANE_DATA(&frame, 0)
+                    + y * GST_VIDEO_FRAME_PLANE_STRIDE(&frame, 0);
+        for (int x = 0; x < info.width; x++, p += 4) {
+            p[0] = lut[0][p[0]];
+            p[1] = lut[1][p[1]];
+            p[2] = lut[2][p[2]];
+        }
+    }
+    gst_video_frame_unmap(&frame);
+    GstSample *result = gst_sample_new(copy, caps, gst_sample_get_segment(src), NULL);
+    gst_buffer_unref(copy);
+    gst_sample_unref(src);
+    return result;
+}
+
+static void reset_color(GtkButton *button, gpointer data)
+{
+    gtk_range_set_value(GTK_RANGE(light), 0);
+    gtk_range_set_value(GTK_RANGE(warmth), 0);
+}
+
+static gboolean abort_hung_encoder(gpointer data)
+{
+    watchdog = 0;
+    failed = TRUE;
+    g_subprocess_force_exit(encoder);
+    return G_SOURCE_REMOVE;
+}
+
+static void completed(GObject *obj, GAsyncResult *res, gpointer data)
+{
+    gboolean ok = g_subprocess_wait_check_finish(G_SUBPROCESS(obj), res, NULL);
+    if (watchdog) {
+        g_source_remove(watchdog);
+        watchdog = 0;
+    }
+    g_autofree char *target = g_strconcat(filename, ".mp4", NULL);
+    if (ok && written && !failed && link(filename, target) == 0) {
+        g_autofree char *name = g_path_get_basename(target);
+        message(name);
+    } else {
+        message("录像失败，请检查硬编码和存储");
+    }
+    g_unlink(filename);
+    g_clear_pointer(&filename, g_free);
+    g_clear_object(&encoder);
+    finishing = FALSE;
+    gtk_button_set_label(GTK_BUTTON(record_button), "录像");
+    gtk_widget_set_sensitive(record_button, TRUE);
+    gtk_widget_set_sensitive(switch_button, TRUE);
+    if (closing)
+        gtk_main_quit();
+}
+
+static void close_input(void)
+{
+    GOutputStream *pipe = g_subprocess_get_stdin_pipe(encoder);
+    g_output_stream_close(pipe, NULL, NULL);
+    g_subprocess_wait_check_async(encoder, NULL, completed, NULL);
+}
+
+static void finish_record(void)
+{
+    if (!encoder || finishing)
+        return;
+    finishing = TRUE;
+    gtk_widget_set_sensitive(record_button, FALSE);
+    message("正在保存…");
+    watchdog = g_timeout_add_seconds(12, abort_hung_encoder, NULL);
+    if (!writing)
+        close_input();
+}
+
+static void sent(GObject *obj, GAsyncResult *res, gpointer data)
+{
+    gboolean ok = g_output_stream_write_all_finish(G_OUTPUT_STREAM(obj), res, NULL, NULL);
+    g_free(data);
+    writing = FALSE;
+    if (ok)
+        written++;
+    else
+        failed = TRUE;
+    if (finishing)
+        close_input();
+    else if (!ok)
+        finish_record();
+}
+
+// At most one in-flight write. Slow storage cannot queue camera frames.
+static void record_frame(GstSample *src)
+{
+    if (!encoder || writing || finishing)
+        return;
+    GstVideoInfo info;
+    GstVideoFrame frame;
+    if (!gst_video_info_from_caps(&info, gst_sample_get_caps(src)) ||
+        info.width != 960 || info.height != 540 ||
+        !gst_video_frame_map(&frame, &info, gst_sample_get_buffer(src), GST_MAP_READ))
+        return;
+    guint8 *buf = g_malloc(960 * 540 * 4);
+    for (int y = 0; y < 540; y++)
+        memcpy(buf + y * 3840, (guint8 *)GST_VIDEO_FRAME_PLANE_DATA(&frame, 0)
+               + y * GST_VIDEO_FRAME_PLANE_STRIDE(&frame, 0), 3840);
+    gst_video_frame_unmap(&frame);
+    writing = TRUE;
+    g_output_stream_write_all_async(g_subprocess_get_stdin_pipe(encoder), buf,
+        960 * 540 * 4, G_PRIORITY_DEFAULT, NULL, sent, buf);
+    unsigned sec = (g_get_monotonic_time() - record_start) / G_USEC_PER_SEC;
+    g_autofree char *label = g_strdup_printf("停止 %02u:%02u", sec / 60, sec % 60);
+    gtk_button_set_label(GTK_BUTTON(record_button), label);
+}
+
+static void record_click(GtkButton *button, gpointer data)
+{
+    if (encoder) {
+        finish_record();
+        return;
+    }
+    if (!sample) {
+        message("请等待相机画面");
+        return;
+    }
+    const char *dir = g_get_user_special_dir(G_USER_DIRECTORY_VIDEOS);
+    if (!dir)
+        dir = g_get_home_dir();
+    filename = g_build_filename(dir, "P30-XXXXXX", NULL);
+    int fd = g_mkdir_with_parents(dir, 0700) == 0 ? g_mkstemp(filename) : -1;
+    if (fd < 0) {
+        g_clear_pointer(&filename, g_free);
+        message("无法创建视频文件");
+        return;
+    }
+    close(fd);
+    encoder = g_subprocess_new(G_SUBPROCESS_FLAGS_STDIN_PIPE, NULL,
+        "/usr/bin/ffmpeg", "-nostdin", "-loglevel", "error", "-y",
+        "-vaapi_device", "/dev/dri/renderD128", "-f", "rawvideo",
+        "-pixel_format", "bgr0", "-video_size", "960x540", "-framerate", "30",
+        "-use_wallclock_as_timestamps", "1", "-i", "pipe:0", "-an",
+        "-vf", "format=nv12,hwupload", "-fps_mode", "vfr",
+        "-c:v", "h264_vaapi", "-profile:v", "constrained_baseline",
+        "-b:v", "3M", "-bf", "0", "-movflags", "+faststart", "-f", "mp4",
+        filename, NULL);
+    if (!encoder) {
+        g_unlink(filename);
+        g_clear_pointer(&filename, g_free);
+        message("无法启动 FFmpeg");
+        return;
+    }
+    written = 0;
+    failed = FALSE;
+    record_start = g_get_monotonic_time();
+    gtk_widget_set_sensitive(switch_button, FALSE);
+    record_frame(sample);
+}
+
+static gboolean request_close(GtkWidget *window, GdkEvent *event, gpointer data)
+{
+    if (!encoder)
+        return FALSE;
+    closing = TRUE;
+    finish_record();
+    return TRUE;
+}
+
+static GtkWidget *slider(GtkWidget *row, const char *title, double limit, double step)
+{
+    gtk_box_pack_start(GTK_BOX(row), gtk_label_new(title), FALSE, FALSE, 4);
+    GtkWidget *scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, -limit, limit, step);
+    gtk_range_set_value(GTK_RANGE(scale), 0);
+    gtk_scale_set_value_pos(GTK_SCALE(scale), GTK_POS_RIGHT);
+    gtk_box_pack_start(GTK_BOX(row), scale, TRUE, TRUE, 4);
+    return scale;
+}
 
 static void stop(void)
 {
@@ -65,6 +281,7 @@ static gboolean tick(GtkWidget *widget, GdkFrameClock *clock, gpointer data)
         gst_message_unref(msg);
         if (failed) {
             gtk_label_set_text(GTK_LABEL(status), "相机不可用，请切换重试");
+            finish_record();
             stop();
             gtk_widget_queue_draw(widget);
             break;
@@ -76,7 +293,8 @@ static gboolean tick(GtkWidget *widget, GdkFrameClock *clock, gpointer data)
     GstSample *next = gst_app_sink_try_pull_sample(sink, 0);
     if (next) {
         g_clear_pointer(&sample, gst_sample_unref);
-        sample = next;
+        sample = adjust(next);
+        record_frame(sample);
         fresh = TRUE;
         gtk_widget_queue_draw(widget);
     }
@@ -166,6 +384,7 @@ static void save_photo(GtkButton *button, gpointer data)
 
 int main(int argc, char **argv)
 {
+    signal(SIGPIPE, SIG_IGN);
     gtk_init(&argc, &argv);
     gst_init(&argc, &argv);
     front = argc > 1 && g_str_equal(argv[1], "--front");
@@ -177,15 +396,28 @@ int main(int argc, char **argv)
     gtk_container_add(GTK_CONTAINER(window), box);
     view = gtk_drawing_area_new();
     gtk_box_pack_start(GTK_BOX(box), view, TRUE, TRUE, 0);
+    GtkWidget *colors = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_box_pack_start(GTK_BOX(box), colors, FALSE, FALSE, 2);
+    light = slider(colors, "亮度", 1.5, 0.1);
+    warmth = slider(colors, "冷暖", 30, 1);
+    GtkWidget *reset = gtk_button_new_with_label("还原");
+    gtk_container_add(GTK_CONTAINER(colors), reset);
+    g_signal_connect(reset, "clicked", G_CALLBACK(reset_color), NULL);
     GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 6);
     GtkWidget *toggle = gtk_button_new_with_label("切换前后摄");
+    switch_button = toggle;
+    record_button = gtk_button_new_with_label("录像");
+    gtk_widget_set_tooltip_text(record_button, "960×540 H.264 MP4（无声）");
+    g_signal_connect(record_button, "clicked", G_CALLBACK(record_click), NULL);
+    g_signal_connect(window, "delete-event", G_CALLBACK(request_close), NULL);
     GtkWidget *save = gtk_button_new_with_label("拍照");
     status = gtk_label_new("");
     gtk_box_set_homogeneous(GTK_BOX(bar), TRUE);
     gtk_container_add(GTK_CONTAINER(bar), toggle);
     gtk_container_add(GTK_CONTAINER(bar), status);
     gtk_container_add(GTK_CONTAINER(bar), save);
+    gtk_container_add(GTK_CONTAINER(bar), record_button);
     g_signal_connect(toggle, "clicked", G_CALLBACK(change_camera), NULL);
     g_signal_connect(save, "clicked", G_CALLBACK(save_photo), NULL);
     g_signal_connect(view, "draw", G_CALLBACK(draw), NULL);
