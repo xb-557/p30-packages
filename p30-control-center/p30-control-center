@@ -6,7 +6,7 @@ import subprocess as sp
 import sys
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk, GLib
+from gi.repository import Gtk, GLib, Gio
 
 CONFIG = Path("/etc/p30/battery-care.conf")
 POWER = Path("/sys/class/power_supply/sc27xx-fgu")
@@ -63,6 +63,8 @@ class Panel(Gtk.Application):
         self.label("Arch Linux ARM   ·   "+platform.release(), "dim-label")
         self.battery = self.label("", "title-3")
         self.metrics = self.label("")
+        self.policy = self.label("", "dim-label")
+        self.proxy = Gio.Settings.new("org.gnome.system.proxy")
         self.label("充电管理", "heading")
         cfg = dict(s.split("=",1) for s in read(CONFIG).splitlines() if "=" in s and not s.startswith("#"))
         self.mode = Gtk.DropDown.new_from_strings(["电量区间保护", "常驻旁路", "允许充满"])
@@ -86,7 +88,9 @@ class Panel(Gtk.Application):
         self.label("相机预览", "heading")
         self.label("关闭相机后切换。会重启 WirePlumber，短暂中断音视频。流畅模式也限制其他应用的相机分辨率。","dim-label")
         self.row(self.button("流畅预览",lambda *_:self.camera(True)),self.button("全分辨率",lambda *_:self.camera(False)))
-        self.row(self.button("打开相机",lambda *_:sp.Popen(["gtk-launch","org.gnome.Snapshot"])),
+        if Path("/usr/bin/p30-camera").is_file():
+            self.row(self.button("打开流畅相机",lambda *_:sp.Popen(["/usr/bin/p30-camera"])))
+        self.row(self.button("Snapshot",lambda *_:sp.Popen(["gtk-launch","org.gnome.Snapshot"])),
                  self.button("重启到安卓…",lambda *_:sp.Popen(["p30-boot-android","--gui"])))
         self.msg=self.label("")
         self.refresh()
@@ -114,6 +118,12 @@ class Panel(Gtk.Application):
         return b
 
     def refresh(self):
+        scx = Path("/sys/kernel/sched_ext")
+        state = read(scx/"state")
+        scheduler = "系统默认" if state == "disabled" else read(scx/"root/ops", "未知")
+        mode = self.proxy.get_string("mode")
+        proxy = {"manual":"手动", "auto":"自动", "none":"关闭"}.get(mode, "未知")
+        self.policy.set_text(f"调度器  {scheduler}    系统代理设置  {proxy}")
         try:
             ma=int(read(POWER/"current_now"))/1000
             v=int(read(POWER/"voltage_now"))/1e6

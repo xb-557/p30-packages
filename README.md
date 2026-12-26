@@ -11,7 +11,7 @@ Arch Linux ARM userspace packages for the Teclast P30 (P5Y6, UMS9230), intended 
 | [p30-libcamera](p30-libcamera/) | Front/rear camera orientation and preview size | Limits PipeWire output to 960×540 by default, affecting photo capture and video calls |
 | [p30-snapshot](p30-snapshot/) | GTK rendering settings specific to Snapshot | Takes effect when launched from the desktop; running snapshot directly will not apply them |
 | [p30-control-center](p30-control-center/) | Charging, brightness, CPU, camera, switch to Android | Privileged operations rely on existing sudo permissions. Switching camera mode restarts WirePlumber |
-| [p30-denial-profile](p30-denial-profile/) | Denial desktop and power-key policy | Depends on the Denial package |
+| [p30-denial-profile](p30-denial-profile/) | Denial desktop, scheduling, proxy and power-key policy | Depends on the Denial package |
 | [p30-mesa](p30-mesa/) | Experimental PanVK graphics stack | Replaces Mesa and other system components; optional. Prepare rollback packages first |
 | [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview and JPEG snapshots | 960×540, front and rear, live frame counter |
 | [p30-vsp-encode](p30-vsp-encode/) | NV12 to Annex B H.264 | Needs the locally prepared AVC encoder |
@@ -105,6 +105,29 @@ On existing P30 installations with /usr/lib/dri aliases pointing into
 /usr/lib/aarch64-linux-gnu/dri, build the driver package from packaging/arch
 with `P30_DRIVER_DIR=/usr/lib/aarch64-linux-gnu/dri makepkg`. On a stock Arch
 layout, use the default directory. Keep your previous package for rollback.
+
+## P30 scheduling and proxy settings
+
+p30-denial-profile 1-4 uses the kernel scheduler by default. Aleph2 was
+detached by the watchdog 12 times on this P30. After upgrading, run
+`sudo systemctl daemon-reload` and stop aleph2.service if it is active.
+For an explicit retest, create /etc/p30/enable-aleph2 and start aleph2.service.
+Remove that marker and stop the service to restore the default.
+
+Add the following line once to the root-owned /etc/denial/session.conf:
+
+```sh
+if [ -r /usr/lib/p30/denial-desktop.conf ]; then . /usr/lib/p30/denial-desktop.conf; fi
+```
+
+Sign out and sign back in. Denial stays first in XDG_CURRENT_DESKTOP.
+GIO and libproxy can now read the GNOME proxy settings managed by v2rayN.
+This does not set shell proxy variables or route all network traffic.
+Remove the line and sign in again to undo the session change.
+
+p30-control-center 1-2 displays the scheduler and proxy mode. The proxy
+label reports the configured mode, not network reachability. Install
+p30-camera to enable the fast camera shortcut.
 
 ## Denial browser proxy settings
 

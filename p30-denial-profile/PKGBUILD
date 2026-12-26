@@ -1,7 +1,7 @@
 pkgname=p30-denial-profile
 pkgver=1
-pkgrel=3
-pkgdesc='Denial session and power key policy for Teclast P30'
+pkgrel=4
+pkgdesc='Denial session, proxy and scheduler policy for Teclast P30'
 arch=(any)
 license=(GPL-2.0-only)
 depends=(p30-device-support denial denial-flutter-engine greetd
@@ -9,6 +9,14 @@ depends=(p30-device-support denial denial-flutter-engine greetd
          denial-app-packages denial-app-sensors battery-stats hapticd)
 
 package() {
+    # Keep the stock scheduler unless an administrator explicitly opts in.
+    # The P30 watchdog repeatedly detached Aleph2 after 5-7 second stalls.
+    install -d "$pkgdir/usr/lib/systemd/system/aleph2.service.d" "$pkgdir/usr/lib/p30"
+    printf '%s\n' '[Unit]' 'ConditionPathExists=/etc/p30/enable-aleph2' \
+        > "$pkgdir/usr/lib/systemd/system/aleph2.service.d/70-p30.conf"
+    # Sourced by Denial only. Keep Denial first for portal selection.
+    printf '%s\n' 'export XDG_CURRENT_DESKTOP=Denial:GNOME' \
+        > "$pkgdir/usr/lib/p30/denial-desktop.conf"
     local units="$pkgdir/usr/lib/systemd"
     install -d "$pkgdir/usr/lib/tmpfiles.d"
     printf '%s\n' 'z /sys/devices/platform/soc/23100000.gpu/devfreq/23100000.gpu/min_freq 0664 root p30 -' \
