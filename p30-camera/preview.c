@@ -16,7 +16,7 @@ static gboolean front, fresh;
 static gint64 since;
 static unsigned frames;
 
-static GtkWidget *record_button, *switch_button, *light, *warmth;
+static GtkWidget *record_button, *microphone, *switch_button, *light, *warmth;
 static GSubprocess *encoder;
 static gboolean writing, finishing, failed, closing;
 static char *filename;
@@ -96,7 +96,7 @@ static void completed(GObject *obj, GAsyncResult *res, gpointer data)
         g_autofree char *name = g_path_get_basename(target);
         message(name);
     } else {
-        message("录像失败，请检查硬编码和存储");
+        message("录像失败，请检查收音、硬编码和存储");
     }
     g_unlink(filename);
     g_clear_pointer(&filename, g_free);
@@ -105,6 +105,7 @@ static void completed(GObject *obj, GAsyncResult *res, gpointer data)
     gtk_button_set_label(GTK_BUTTON(record_button), "录像");
     gtk_widget_set_sensitive(record_button, TRUE);
     gtk_widget_set_sensitive(switch_button, TRUE);
+    gtk_widget_set_sensitive(microphone, TRUE);
     if (closing)
         gtk_main_quit();
 }
@@ -188,15 +189,36 @@ static void record_click(GtkButton *button, gpointer data)
         return;
     }
     close(fd);
-    encoder = g_subprocess_new(G_SUBPROCESS_FLAGS_STDIN_PIPE, NULL,
+    const gboolean audio = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(microphone));
+    const char *video_in[] = {
         "/usr/bin/ffmpeg", "-nostdin", "-loglevel", "error", "-y",
         "-vaapi_device", "/dev/dri/renderD128", "-f", "rawvideo",
         "-pixel_format", "bgr0", "-video_size", "960x540", "-framerate", "30",
-        "-use_wallclock_as_timestamps", "1", "-i", "pipe:0", "-an",
+        "-use_wallclock_as_timestamps", "1", "-i", "pipe:0"
+    };
+    // Pulse timestamps and the video capture clock both use wall time.
+    // Limit the live audio stream to the video input so closing stdin finalizes MP4.
+    const char *audio_in[] = {
+        "-f", "pulse", "-sample_rate", "48000",
+        "-channels", "1", "-fragment_size", "1920", "-i", "default",
+        "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "96k",
+        "-af", "aresample=async=1000:first_pts=0", "-shortest"
+    };
+    const char *out[] = {
         "-vf", "format=nv12,hwupload", "-fps_mode", "vfr",
         "-c:v", "h264_vaapi", "-profile:v", "constrained_baseline",
         "-b:v", "3M", "-bf", "0", "-movflags", "+faststart", "-f", "mp4",
-        filename, NULL);
+        filename, NULL
+    };
+    const char *args[G_N_ELEMENTS(video_in) + G_N_ELEMENTS(audio_in) + G_N_ELEMENTS(out)];
+    memcpy(args, video_in, sizeof(video_in));
+    size_t n = G_N_ELEMENTS(video_in);
+    if (audio) {
+        memcpy(args + n, audio_in, sizeof(audio_in));
+        n += G_N_ELEMENTS(audio_in);
+    }
+    memcpy(args + n, out, sizeof(out));
+    encoder = g_subprocess_newv(args, G_SUBPROCESS_FLAGS_STDIN_PIPE, NULL);
     if (!encoder) {
         g_unlink(filename);
         g_clear_pointer(&filename, g_free);
@@ -207,6 +229,7 @@ static void record_click(GtkButton *button, gpointer data)
     failed = FALSE;
     record_start = g_get_monotonic_time();
     gtk_widget_set_sensitive(switch_button, FALSE);
+    gtk_widget_set_sensitive(microphone, FALSE);
     record_frame(sample);
 }
 
@@ -408,7 +431,10 @@ int main(int argc, char **argv)
     GtkWidget *toggle = gtk_button_new_with_label("切换前后摄");
     switch_button = toggle;
     record_button = gtk_button_new_with_label("录像");
-    gtk_widget_set_tooltip_text(record_button, "960×540 H.264 MP4（无声）");
+    gtk_widget_set_tooltip_text(record_button, "960×540 H.264 MP4");
+    microphone = gtk_check_button_new_with_label("收音");
+    gtk_widget_set_tooltip_text(microphone, "使用系统默认输入设备，录制单声道 AAC");
+    gtk_box_pack_end(GTK_BOX(colors), microphone, FALSE, FALSE, 4);
     g_signal_connect(record_button, "clicked", G_CALLBACK(record_click), NULL);
     g_signal_connect(window, "delete-event", G_CALLBACK(request_close), NULL);
     GtkWidget *save = gtk_button_new_with_label("拍照");

@@ -1,16 +1,25 @@
 pkgname=p30-snapshot
 pkgver=1
-pkgrel=2
+pkgrel=3
 pkgdesc='Snapshot camera rendering overrides for the Teclast P30'
-arch=(any)
+arch=(aarch64)
 license=('GPL-2.0-only')
-depends=(snapshot gst-plugin-gtk4)
+depends=(snapshot gst-plugin-gtk4 libglvnd libepoxy)
 makedepends=(desktop-file-utils)
 
+source=(egl-config.c)
+sha256sums=('a24a5cbec98c898e1089c495a5b8d62af0919a2c4696bcafb8bab41e7391c788')
+
+build() {
+    cc $CPPFLAGS $CFLAGS -Wall -shared -fPIC egl-config.c -o egl-config.so $LDFLAGS -lEGL
+}
+
 package() {
+    install -Dm755 egl-config.so "$pkgdir/usr/lib/p30-snapshot/egl-config.so"
+
     local app=org.gnome.Snapshot
     local share="$pkgdir/usr/local/share"
-    local launch='/usr/bin/env GSK_RENDERER=cairo GDK_DISABLE=gl,vulkan,offload EGL_PLATFORM=wayland GST_DEBUG=gtk4paintablesink:5 GST_DEBUG_FILE=/dev/null /usr/bin/snapshot'
+    local launch='/usr/bin/env LD_PRELOAD=/usr/lib/p30-snapshot/egl-config.so GSK_RENDERER=gl GDK_DISABLE=vulkan,offload EGL_PLATFORM=wayland GST_DEBUG=gtk4paintablesink:5 GST_DEBUG_FILE=/dev/null /usr/bin/snapshot'
     # Preserve upstream translations and app ID. Scope the workaround to Snapshot.
     install -d "$share/applications" "$share/dbus-1/services"
     sed -e "s|^Exec=snapshot$|Exec=$launch|" -e 's/^DBusActivatable=true/DBusActivatable=false/' \
@@ -18,6 +27,6 @@ package() {
     desktop-file-validate "$share/applications/$app.desktop"
     sed "s|^Exec=/usr/bin/snapshot |Exec=$launch |" \
         "/usr/share/dbus-1/services/$app.service" > "$share/dbus-1/services/$app.service"
-    grep -q GSK_RENDERER=cairo "$share/applications/$app.desktop"
-    grep -q GSK_RENDERER=cairo "$share/dbus-1/services/$app.service"
+    grep -q GSK_RENDERER=gl "$share/applications/$app.desktop"
+    grep -q GSK_RENDERER=gl "$share/dbus-1/services/$app.service"
 }

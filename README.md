@@ -9,11 +9,11 @@ Arch Linux ARM userspace packages for the Teclast P30 (P5Y6, UMS9230), intended 
 | [p30-device-support](p30-device-support/) | Board-level services, audio, networking, charging, suspend | Install script configures the system and enables services. For P5Y6 only; review the install script and back up system configuration first |
 | [p30-boot-android](p30-boot-android/) | Switch from Linux slot B back to Android slot A | Run `sudo p30-boot-android --dry-run` first. Confirming reboot writes the boot control record to misc |
 | [p30-libcamera](p30-libcamera/) | Front/rear camera orientation and preview size | Limits PipeWire output to 960×540 by default, affecting photo capture and video calls |
-| [p30-snapshot](p30-snapshot/) | GTK rendering settings specific to Snapshot | Takes effect when launched from the desktop; running snapshot directly will not apply them |
+| [p30-snapshot](p30-snapshot/) | Snapshot 1-3 GL rendering with an app-local EGL configuration override (1-2 uses Cairo) | Takes effect when launched from the desktop or D-Bus; running snapshot directly will not apply them |
 | [p30-control-center](p30-control-center/) | Charging, brightness, CPU, camera, switch to Android | Privileged operations rely on existing sudo permissions. Switching camera mode restarts WirePlumber |
 | [p30-denial-profile](p30-denial-profile/) | Denial desktop, scheduling, proxy and power-key policy | Depends on the Denial package |
 | [p30-mesa](p30-mesa/) | Experimental PanVK graphics stack | Replaces Mesa and other system components; optional. Prepare rollback packages first |
-| [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview, JPEG and silent H.264 MP4 | 960×540, front and rear, live frame counter |
+| [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview, JPEG and H.264 MP4 with optional AAC | 960×540, front and rear, live frame counter |
 | [p30-vsp-encode](p30-vsp-encode/) | NV12 to Annex B H.264 | Needs the locally prepared AVC encoder |
 | [p30-chrome-vsp](p30-chrome-vsp/) | NV12 GBM allocation fallback for Chrome | H.264 Baseline CBR, requires libva-sprd-vsp 0.1.0-2 |
 | [p30-chromium](p30-chromium/) | Native ARM64 Chromium with VA-API and P30 GBM | Build candidate only, browser not yet compiled or tested |
@@ -46,7 +46,10 @@ No pacman repository is provided. Source code and recipes are released via Git, 
 Launch **P30 Fast Camera** (P30 流畅相机) or run `p30-camera --front`. The
 960×540 preview samples the newest PipeWire frame on each GTK frame clock tick.
 The counter measures newly drawn frames. Photos use the preview resolution and
-are saved as JPEG in Pictures, falling back to HOME. Version 1-2 records silent 960×540 H.264 MP4 files in Videos (HOME fallback).
+are saved as JPEG in Pictures, falling back to HOME. Version 1-3 records 960×540 H.264 MP4 files in Videos (HOME fallback).
+Microphone capture is off by default. Enable 收音 before recording to add
+48 kHz mono AAC from the default PipeWire Pulse input. Install pipewire-pulse
+for this option. Stop recording before changing the audio setting.
 It uses FFmpeg h264_vaapi and requires libva-sprd-vsp 0.1.0-2 or later plus
 the prepared AVC encoder described below. Stop recording before switching
 cameras. Closing the window also finalizes the video. Brightness and warmth
