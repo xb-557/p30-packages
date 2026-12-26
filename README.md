@@ -105,3 +105,31 @@ On existing P30 installations with /usr/lib/dri aliases pointing into
 /usr/lib/aarch64-linux-gnu/dri, build the driver package from packaging/arch
 with `P30_DRIVER_DIR=/usr/lib/aarch64-linux-gnu/dri makepkg`. On a stock Arch
 layout, use the default directory. Keep your previous package for rollback.
+
+## Denial browser proxy settings
+
+On Denial, Chromium 159 can connect directly even when v2rayN has set
+`org.gnome.system.proxy` to manual. Setting `XDG_CURRENT_DESKTOP=Denial:GNOME`
+for the browser lets it read those settings without a fixed proxy address.
+The P30 Chromium build recipe and p30-chrome-vsp 1-2 include this in their
+desktop entries. For stock Arch Chromium or an existing Chrome installation,
+run the following as the desktop user. It preserves the P30 Chrome GPU flags
+and skips existing user overrides.
+
+```bash
+dest="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$dest"
+for app in chromium google-chrome; do
+    src="/usr/local/share/applications/$app.desktop"
+    [[ -f "$src" ]] || src="/usr/share/applications/$app.desktop"
+    dst="$dest/$app.desktop"
+    [[ -f "$src" && ! -e "$dst" ]] || continue
+    grep -q '^Exec=.*XDG_CURRENT_DESKTOP=Denial:GNOME' "$src" && continue
+    sed -E 's@^Exec=(/usr/bin/env )?@Exec=/usr/bin/env XDG_CURRENT_DESKTOP=Denial:GNOME @' "$src" > "$dst"
+done
+update-desktop-database "$dest"
+```
+
+Fully exit the browser and reopen it from the desktop. Terminal launches
+do not use desktop entries. User overrides take precedence over package
+updates. Remove only the files created above to return to packaged entries.

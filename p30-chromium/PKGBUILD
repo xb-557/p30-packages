@@ -549,7 +549,7 @@ package() {
   done
 
   local desktop="$pkgdir/usr/share/applications/chromium.desktop"
-  local launch='/usr/bin/env GBM_BACKEND=p30 GBM_BACKENDS_PATH=/usr/lib/chromium/p30-gbm /usr/bin/chromium --ozone-platform=wayland --enable-features=AcceleratedVideoEncoder,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL'
+  local launch='/usr/bin/env XDG_CURRENT_DESKTOP=Denial:GNOME GBM_BACKEND=p30 GBM_BACKENDS_PATH=/usr/lib/chromium/p30-gbm /usr/bin/chromium --ozone-platform=wayland --enable-features=AcceleratedVideoEncoder,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL'
   sed -Ei "s@^Exec=(/usr/bin/)?chromium( |$)@Exec=$launch\\2@" "$desktop"
   grep -q '^Exec=.*AcceleratedVideoEncoder' "$desktop"
 
