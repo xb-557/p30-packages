@@ -1,38 +1,38 @@
 # P30 Packages
 
-台电 P30（P5Y6，UMS9230）Arch Linux ARM 用户态软件包。适用于装有 P30 主线内核的平板。系统安装与固件准备见 [p30-mainline](https://github.com/xb-557/p30-mainline)，视频解码后端见 [p30-libva-sprd-vsp](https://github.com/xb-557/p30-libva-sprd-vsp)。
+Arch Linux ARM userspace packages for the Teclast P30 (P5Y6, UMS9230), intended for tablets running the P30 mainline kernel. See [p30-mainline](https://github.com/xb-557/p30-mainline) for system installation and firmware preparation, and [p30-libva-sprd-vsp](https://github.com/xb-557/p30-libva-sprd-vsp) for the video decoding backend.
 
-## 软件包
+## Packages
 
-| 目录 | 用途 | 注意事项 |
+| Directory | Purpose | Notes |
 |---|---|---|
-| [p30-device-support](p30-device-support/) | 板级服务、音频、联网、充电、休眠 | 安装脚本会配置系统、启用服务。仅用于 P5Y6，先检查安装脚本和备份系统配置 |
-| [p30-boot-android](p30-boot-android/) | Linux B 切回 Android A | 先执行 `sudo p30-boot-android --dry-run`。确认重启会写入 misc 中的启动控制记录 |
-| [p30-libcamera](p30-libcamera/) | 前后摄方向和预览尺寸 | 默认限制 PipeWire 输出为 960×540，影响拍照和视频通话 |
-| [p30-snapshot](p30-snapshot/) | Snapshot 专用 GTK 渲染设置 | 从桌面启动生效，直接运行 snapshot 不会应用 |
-| [p30-control-center](p30-control-center/) | 充电、亮度、CPU、相机、切换安卓 | 特权操作依赖现有 sudo 权限。相机模式切换会重启 WirePlumber |
-| [p30-denial-profile](p30-denial-profile/) | Denial 桌面与电源键策略 | 依赖 Denial 软件包 |
-| [p30-mesa](p30-mesa/) | 实验性 PanVK 图形栈 | 替换 Mesa 等系统组件，非必装。先准备回退包 |
-| [p30-chrome](p30-chrome/) | 官方 ARM64 Chrome 的本地打包配方 | 需另装 VA-API 驱动与原厂运行库，硬件编码尚未实现 |
+| [p30-device-support](p30-device-support/) | Board-level services, audio, networking, charging, suspend | Install script configures the system and enables services. For P5Y6 only; review the install script and back up system configuration first |
+| [p30-boot-android](p30-boot-android/) | Switch from Linux slot B back to Android slot A | Run `sudo p30-boot-android --dry-run` first. Confirming reboot writes the boot control record to misc |
+| [p30-libcamera](p30-libcamera/) | Front/rear camera orientation and preview size | Limits PipeWire output to 960×540 by default, affecting photo capture and video calls |
+| [p30-snapshot](p30-snapshot/) | GTK rendering settings specific to Snapshot | Takes effect when launched from the desktop; running snapshot directly will not apply them |
+| [p30-control-center](p30-control-center/) | Charging, brightness, CPU, camera, switch to Android | Privileged operations rely on existing sudo permissions. Switching camera mode restarts WirePlumber |
+| [p30-denial-profile](p30-denial-profile/) | Denial desktop and power-key policy | Depends on the Denial package |
+| [p30-mesa](p30-mesa/) | Experimental PanVK graphics stack | Replaces Mesa and other system components; optional. Prepare rollback packages first |
+| [p30-chrome](p30-chrome/) | Local packaging recipe for official ARM64 Chrome | Requires separately installed VA-API drivers and proprietary runtime libraries; hardware encoding is not yet implemented |
 
-## 构建与安装
+## Build and Install
 
-在 Arch Linux ARM 安装 base-devel。进入所需目录，用普通用户执行 makepkg。先检查 PKGBUILD 和安装钩子，按需安装依赖。示例：
+Install base-devel on Arch Linux ARM. Enter the desired directory and run makepkg as a regular user. Review the PKGBUILD and install hooks first, and install dependencies as needed. Example:
 
 ```sh
 cd p30-control-center
 makepkg -si
 ```
 
-控制中心需要先安装 p30-device-support、p30-boot-android 和 p30-libcamera。相机建议搭配 p30-snapshot，安装后关闭音视频应用，执行以下命令，再重新登录桌面。
+The control center requires p30-device-support, p30-boot-android, and p30-libcamera to be installed first. For the camera, p30-snapshot is recommended; after installation, close audio/video applications, run the following commands, then log in to the desktop again.
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user restart wireplumber
 ```
 
-板级包基于 p30-mainline 的 device/root，按原安装路径和权限打包。0.158-2 排除了旧 Firefox ESR 启动器及降低沙箱保护的策略。请勿同时安装两份同名板级包。未提供厂商固件、私有解码库或设备密钥。Chrome 和 Mesa 的下载地址随上游更新，摘要不符时应核对新版本，勿跳过校验。
+Board-level packages are based on the device/root of p30-mainline and are packaged with the original install paths and permissions. 0.158-2 excludes the old Firefox ESR launcher and policies that weaken sandbox protection. Do not install two differently named board-level packages at the same time. Vendor firmware, proprietary decoding libraries, and device keys are not included. Download URLs for Chrome and Mesa change with upstream updates; if a checksum does not match, verify the new version rather than skipping verification.
 
-## 发布
+## Releases
 
-[SHA256SUMS](SHA256SUMS) 记录已有安装包，包含 Snapshot 历史版本。下载后在产物目录执行 `sha256sum --ignore-missing -c SHA256SUMS`。仅核对列出的本地产物，未提供 pacman 软件源。源码和配方随 Git 发布，安装包另附于 Releases。许可证以各 PKGBUILD 和上游声明为准。
+No pacman repository is provided. Source code and recipes are released via Git, and installation packages are attached separately to Releases. Licenses are governed by each PKGBUILD and upstream notices.
