@@ -1,0 +1,14 @@
+[Unit]
+Description=P30 boot-time CPU7 guard before guarded eight-core promotion
+DefaultDependencies=no
+After=systemd-udev-trigger.service
+Before=basic.target
+ConditionPathExists=/sys/devices/system/cpu/cpu7/online
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo 0 > /sys/devices/system/cpu/cpu7/online'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=basic.target

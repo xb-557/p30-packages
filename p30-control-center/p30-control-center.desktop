@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=P30 Control Center
+Name[zh_CN]=P30 控制中心
+Type=Application
+Icon=preferences-system
+Exec=/usr/bin/env GSK_RENDERER=cairo /usr/bin/p30-control-center
+Categories=Settings;System;

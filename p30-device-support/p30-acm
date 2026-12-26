@@ -1,0 +1,48 @@
+#!/bin/sh
+# systemd sleep hook. Only detach our active ACM gadget, never another UDC.
+set -eu
+g=/sys/kernel/config/usb_gadget/p30
+state=/run/p30-acm-sleep
+wake_state=/run/p30-acm-wake
+case "$1" in
+    pre)
+        systemctl is-active --quiet p30-console.service || exit 0
+        test -r "$g/UDC" || exit 0
+        udc=$(cat "$g/UDC")
+        case "$udc" in musb-hdrc.*) ;; *) exit 0 ;; esac
+        test "$(cat "$g/strings/0x409/serialnumber")" = P30USB1 || exit 0
+        test -L "$g/configs/c.1/acm.usb0" || exit 0
+        wake="/sys/bus/platform/devices/$udc/power/wakeup"
+        echo "$udc" > "$state"
+        if test -w "$wake"; then
+            cat "$wake" > "$wake_state"
+        fi
+        trap 'if test -s "$wake_state" && test -w "$wake"; then cat "$wake_state" > "$wake" || true; rm -f "$wake_state"; fi; systemctl start p30-console.service' EXIT
+        systemctl stop p30-console.service
+        echo '' > "$g/UDC"
+        if test -w "$wake"; then
+            echo disabled > "$wake"
+        fi
+        trap - EXIT
+        ;;
+    post)
+        test -s "$state" || exit 0
+        udc=$(cat "$state")
+        wake="/sys/bus/platform/devices/$udc/power/wakeup"
+        if test -s "$wake_state" && test -w "$wake"; then
+            cat "$wake_state" > "$wake" || true
+            rm -f "$wake_state"
+        fi
+        systemctl start p30-console.service
+        for i in 1 2 3 4 5; do
+            if test "$(cat "$g/UDC")" = "$udc"; then
+                unlink "$state"
+                exit 0
+            fi
+            sleep 1
+        done
+        echo "P30 ACM rebind failed" >&2
+        exit 1
+        ;;
+    *) exit 2 ;;
+esac

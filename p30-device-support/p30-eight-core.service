@@ -1,0 +1,17 @@
+[Unit]
+Description=P30 guarded eight-core operation
+Requires=p30-cpu7-guard.service
+After=p30-cpu7-guard.service p30-pmsys.service display-manager.service
+ConditionPathExists=/sys/devices/system/cpu/cpu7/cpuidle/state1/disable
+ConditionPathExists=!/var/lib/p30-eight-core/active
+
+[Service]
+Type=exec
+StateDirectory=p30-eight-core
+CPUAffinity=0 1 2 3
+ExecStart=/usr/bin/python3 -u /usr/lib/p30/p30-eight-core.py
+ExecStopPost=/bin/sh -c 'if test -e /var/lib/p30-eight-core/active; then cd /sys/devices/system/cpu || exit 1; echo 1228800 >cpufreq/policy6/scaling_max_freq; echo 0 >cpu7/online; fi'
+Restart=no
+
+[Install]
+WantedBy=graphical.target

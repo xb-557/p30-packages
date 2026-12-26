@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Reboot to Android
+Name[zh_CN]=重启到安卓
+Exec=/usr/bin/p30-boot-android --gui
+Icon=system-reboot
+Terminal=false
+Categories=System;

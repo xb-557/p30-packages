@@ -1,0 +1,13 @@
+pkgname=p30-boot-android
+pkgver=1.0
+pkgrel=1
+pkgdesc='Reboot Teclast P30 Linux B into Android A'
+arch=('any')
+license=('GPL-2.0-only')
+depends=('python' 'systemd' 'zenity' 'sudo')
+source=('p30-boot-android' 'p30-boot-android.desktop')
+sha256sums=('d2b557aed5c909f8c81f259a716a57e3164abef3be8e908b8a966bcd6ba835ec' 'f56fc608e1cc0b6491d72d180cfff8125d0230c44c21c5e7bd9c66b10014cae5')
+package() {
+    install -Dm755 p30-boot-android "$pkgdir/usr/bin/p30-boot-android"
+    install -Dm644 p30-boot-android.desktop "$pkgdir/usr/share/applications/p30-boot-android.desktop"
+}

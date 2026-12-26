@@ -1,0 +1,15 @@
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -1661,2 +1661,12 @@
+ 	setUpFormatSizes(processedFormats);
++	/* Opt-in preview budget for the software ISP and Cairo viewfinder. */
++	if (std::getenv("P30_PREVIEW_LIMIT")) {
++		for (auto &entry : processedFormats) {
++			for (SizeRange &range : entry.second) {
++				Size limit(960, 540);
++				if (range.contains(limit))
++					range.max = limit;
++			}
++		}
++	}
+ 	setUpFormatSizes(rawFormats);

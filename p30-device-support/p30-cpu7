@@ -1,0 +1,22 @@
+#!/bin/sh
+# CPU7 has no enabled enter_s2idle state. Let all remaining CPUs freeze
+# timekeeping. Only the guarded service may bring CPU7 back online.
+set -eu
+test "${2:-}" = suspend || exit 0
+unit=p30-eight-core.service
+marker=/run/p30-cpu7-resume
+case "$1" in
+    pre)
+        rm -f "$marker"
+        systemctl is-active --quiet "$unit" || exit 0
+        grep -qx 1 /sys/devices/system/cpu/cpu7/online || exit 0
+        systemctl stop "$unit"
+        grep -qx 0 /sys/devices/system/cpu/cpu7/online
+        touch "$marker"
+        ;;
+    post)
+        test -f "$marker" || exit 0
+        rm -f "$marker"
+        systemctl start "$unit"
+        ;;
+esac

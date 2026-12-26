@@ -1,0 +1,13 @@
+[Unit]
+Description=P30 WLAN firmware, MAC and link bring-up
+After=systemd-udevd.service
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/p30/p30-wlan.sh
+TimeoutStartSec=45
+
+[Install]
+WantedBy=multi-user.target

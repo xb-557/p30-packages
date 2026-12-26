@@ -1,0 +1,43 @@
+pkgname=p30-libcamera
+pkgver=0.7.2
+pkgrel=4
+pkgdesc='Private libcamera simple pipeline for P30 WirePlumber cameras'
+arch=(aarch64)
+license=(LGPL-2.1-or-later GPL-2.0-or-later)
+depends=(wireplumber pipewire-libcamera 'libcamera>=0.7.2' 'libcamera<0.8' libyaml systemd-libs gnutls)
+makedepends=(meson ninja python-jinja python-ply python-yaml openssl pkgconf)
+options=(!strip !debug !lto)
+source=("preview.patch" "libcamera-$pkgver.tar.gz::https://codeload.github.com/libcamera-org/libcamera/tar.gz/refs/tags/v$pkgver"
+        "p30-cameras.patch"
+        "ov5675.yaml"
+        "ov02a10.yaml")
+sha256sums=('3576595b44f50b7156218f7fbaa2149cce11ee8997f1a3652c7f6e4d236b1a70' 'edc431e93c5a4030480a0784300486507662fa0bce910e203a5643861828528f'
+            '6f9c763ad02ffc70dad00c0987de9cf0ddd62bb5e96712cec922d8f5a0df787f'
+            '9f80fc059b967defbf0e588664c38302a67e45df30e8ff534abca228eb18cf5e'
+            '4830c40a3fece3fabb4c74f108f43bb1859184f9ac312ff0451b3e4d2e9adb63')
+
+prepare() {
+    cd "libcamera-$pkgver"
+    patch -Np1 -i "$srcdir/p30-cameras.patch"
+    patch -Np1 -i "$srcdir/preview.patch"
+}
+
+build() {
+    # Packed RAW10 strides fail EGL import on the P30. Use the CPU debayer.
+    meson setup build "libcamera-$pkgver" --prefix=/usr/lib/p30-camera --libdir=lib \
+        --buildtype=release -Dwerror=false --wrap-mode=nofallback -Dpipelines=simple,uvcvideo \
+        -Dipas=simple -Dsoftisp-gpu=disabled -Dauto_features=disabled -Dudev=enabled
+    ninja -C build -j4
+}
+
+package() {
+    DESTDIR="$pkgdir" meson install -C build --no-rebuild
+    install -Dm644 "$srcdir/ov5675.yaml" \
+        "$pkgdir/usr/lib/p30-camera/share/libcamera/ipa/simple/ov5675.yaml"
+    install -Dm644 "$srcdir/ov02a10.yaml" \
+        "$pkgdir/usr/lib/p30-camera/share/libcamera/ipa/simple/ov02a10.yaml"
+    local dropin="$pkgdir/usr/lib/systemd/user/wireplumber.service.d"
+    install -d "$dropin"
+    printf '%s\n' '[Service]' 'Environment=LD_LIBRARY_PATH=/usr/lib/p30-camera/lib P30_PREVIEW_LIMIT=1' \
+        > "$dropin/70-p30-camera.conf"
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=P30 USB ACM control console
+After=systemd-udevd.service local-fs.target
+ConditionPathExistsGlob=/sys/class/udc/musb*
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/p30/p30-console.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,54 @@
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -442,7 +442,6 @@
+    switch (arch) {
+    case 6:
+    case 7:
+-   case 9:
+    case 11:
+    case 14:
+       if (!os_get_option("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER")) {
+@@ -454,6 +453,7 @@
+       }
+       break;
+
++   case 9:
+    case 10:
+    case 12:
+    case 13:
+--- a/src/panfrost/compiler/kraid/meson.build
++++ b/src/panfrost/compiler/kraid/meson.build
+@@ -38,6 +38,11 @@
+   output_inline_wrapper : 'kraid_bindings.c',
+   c_args : [
+     pre_args,
++    # Clang 23.1 exposes builtins such as fwrite with a PredefinedSugarType
++    # that bindgen 0.73.2 still lowers to an opaque 8-byte array instead of
++    # usize.  Disable builtins for the binding scan so fwrite keeps its
++    # regular prototype.
++    '-fno-builtin',
+   ],
+   args : [
+     bindgen_output_args,
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -53,8 +53,18 @@
+
+    /* Reset the batch if it's already been issued */
+    if (batch->issued) {
+-      util_dynarray_foreach(&batch->jobs, void *, job)
++      util_dynarray_foreach(&batch->jobs, void *, job) {
+          memset((*job), 0, 4 * 4);
++#if PAN_ARCH == 9
++         pan_unpack((const struct mali_job_header_packed *)(*job), JOB_HEADER, hdr);
++         if (hdr.type == MALI_JOB_TYPE_MALLOC_VERTEX) {
++            struct mali_draw_packed *dcd = pan_section_ptr(*job, MALLOC_VERTEX_JOB, DRAW);
++            pan_cast_and_pack(&dcd->opaque[2], VERTEX_ARRAY, cfg) {
++               cfg.packet = true;
++            }
++         }
++#endif
++      }
+
+       /* Reset the tiler before re-issuing the batch */
+       if (batch->tiler.ctx_descs.cpu) {

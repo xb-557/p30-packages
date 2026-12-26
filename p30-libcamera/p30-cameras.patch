@@ -1,0 +1,325 @@
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+index 9457d62..e74a90d 100644
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -770,6 +770,18 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov5675", CameraSensorHelperOv5675)
+ 
++class CameraSensorHelperOv02a10 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv02a10()
++	{
++		/* 10-bit black level ~64 (4096 in 16-bit); gain = code / 16 (0x10..0xf8). */
++		blackLevel_ = 4096;
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 16 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("ov02a10", CameraSensorHelperOv02a10)
++
+ class CameraSensorHelperOv5693 : public CameraSensorHelper
+ {
+ public:
+diff --git a/src/ipa/simple/algorithms/agc.cpp b/src/ipa/simple/algorithms/agc.cpp
+index a13a755..4762043 100644
+--- a/src/ipa/simple/algorithms/agc.cpp
++++ b/src/ipa/simple/algorithms/agc.cpp
+@@ -30,7 +30,7 @@ static constexpr unsigned int kExposureBinsCount = 5;
+  * The exposure is optimal when the mean sample value of the histogram is
+  * in the middle of the range.
+  */
+-static constexpr float kExposureOptimal = kExposureBinsCount / 2.0;
++static constexpr float kExposureOptimal = 2.75f;
+ 
+ /*
+  * This implements the hysteresis for the exposure adjustment.
+@@ -53,13 +53,13 @@ static constexpr float kExposureSatisfactory = 0.2;
+  * This replaces the fixed 10% bang-bang step with a proportional correction
+  * that converges smoothly and avoids overshooting near the target.
+  */
+-static constexpr float kExpProportionalGain = 0.04;
++static constexpr float kExpProportionalGain = 0.12;
+ 
+ /*
+  * Maximum multiplicative step per frame, to bound the correction when the
+  * scene changes dramatically.
+  */
+-static constexpr float kExpMaxStep = 0.15;
++static constexpr float kExpMaxStep = 0.30;
+ 
+ Agc::Agc()
+ {
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index e26f438..f41b3ab 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -14,6 +14,8 @@
+ #include <optional>
+ #include <queue>
+ #include <set>
++#include <cstdlib>
++#include <dlfcn.h>
+ #include <stdint.h>
+ #include <string.h>
+ #include <string>
+@@ -30,6 +32,7 @@
+ #include <libcamera/control_ids.h>
+ #include <libcamera/geometry.h>
+ #include <libcamera/pixel_format.h>
++#include <libcamera/property_ids.h>
+ #include <libcamera/stream.h>
+ 
+ #include "libcamera/internal/camera.h"
+@@ -264,6 +267,7 @@ static const SimplePipelineInfo supportedDevices[] = {
+ 	{ "mtk-seninf", { { "mtk-mdp", 3 } }, false },
+ 	{ "mxc-isi", {}, false },
+ 	{ "qcom-camss", {}, true },
++	{ "sprd-camsys", {}, true },
+ 	{ "sun6i-csi", {}, false },
+ };
+ 
+@@ -1131,6 +1135,145 @@ static Size adjustSize(const Size &requestedSize, const SizeRange &supportedSize
+ 		.grownBy(supportedSizes.min);
+ }
+ 
++struct P30WlDisplay;
++struct P30WlProxy;
++struct P30WlInterface;
++
++struct P30WlRegistryListener {
++	void (*global)(void *data, P30WlProxy *reg, uint32_t name,
++		       const char *iface, uint32_t ver);
++	void (*global_remove)(void *data, P30WlProxy *reg, uint32_t name);
++};
++
++struct P30WlOutputListener {
++	void (*geometry)(void *data, P30WlProxy *out, int32_t x, int32_t y,
++			 int32_t pw, int32_t ph, int32_t subpixel,
++			 const char *make, const char *model, int32_t transform);
++	void (*mode)(void *data, P30WlProxy *out, uint32_t flags,
++		     int32_t w, int32_t h, int32_t refresh);
++	void (*done)(void *data, P30WlProxy *out);
++	void (*scale)(void *data, P30WlProxy *out, int32_t factor);
++	void (*name)(void *data, P30WlProxy *out, const char *name);
++	void (*description)(void *data, P30WlProxy *out, const char *desc);
++};
++
++using P30WlMarshalFlagsFn = P30WlProxy *(*)(P30WlProxy *, uint32_t,
++					    const P30WlInterface *, uint32_t,
++					    uint32_t, ...);
++using P30WlAddListenerFn = int (*)(P30WlProxy *, void (**)(void), void *);
++using P30WlDestroyFn = void (*)(P30WlProxy *);
++
++struct P30WlCtx {
++	P30WlMarshalFlagsFn marshal;
++	P30WlAddListenerFn addListener;
++	P30WlDestroyFn destroy;
++	const P30WlInterface *outputIface;
++	P30WlProxy *output;
++	int deg;
++};
++
++void p30WlOutGeometry(void *d, P30WlProxy *, int32_t, int32_t, int32_t, int32_t,
++		      int32_t, const char *, const char *, int32_t tr)
++{
++	auto *c = static_cast<P30WlCtx *>(d);
++	switch (tr & 3) {
++	case 1: c->deg = 90; break;
++	case 2: c->deg = 180; break;
++	case 3: c->deg = 270; break;
++	default: c->deg = 0; break;
++	}
++}
++void p30WlOutMode(void *, P30WlProxy *, uint32_t, int32_t, int32_t, int32_t) {}
++void p30WlOutDone(void *, P30WlProxy *) {}
++void p30WlOutScale(void *, P30WlProxy *, int32_t) {}
++void p30WlOutName(void *, P30WlProxy *, const char *) {}
++void p30WlOutDesc(void *, P30WlProxy *, const char *) {}
++
++const P30WlOutputListener kP30WlOutputListener = {
++	p30WlOutGeometry, p30WlOutMode, p30WlOutDone,
++	p30WlOutScale, p30WlOutName, p30WlOutDesc,
++};
++
++void p30WlRegGlobal(void *d, P30WlProxy *reg, uint32_t name,
++		    const char *iface, uint32_t ver)
++{
++	auto *c = static_cast<P30WlCtx *>(d);
++	if (!c->output && strcmp(iface, "wl_output") == 0) {
++		uint32_t bindVer = ver < 4 ? ver : 4;
++		c->output = c->marshal(reg, 0, c->outputIface, bindVer, 0,
++				       name, iface, bindVer);
++		if (c->output)
++			c->addListener(c->output,
++				       reinterpret_cast<void (**)(void)>(
++					       const_cast<P30WlOutputListener *>(&kP30WlOutputListener)),
++				       c);
++	}
++}
++void p30WlRegRemove(void *, P30WlProxy *, uint32_t) {}
++
++const P30WlRegistryListener kP30WlRegistryListener = {
++	p30WlRegGlobal, p30WlRegRemove,
++};
++
++int p30QueryWaylandOutputTransformDeg()
++{
++	if (!std::getenv("WAYLAND_DISPLAY"))
++		return 0;
++
++	void *lib = dlopen("libwayland-client.so.0", RTLD_LAZY);
++	if (!lib)
++		return 0;
++
++	auto connectFn = reinterpret_cast<P30WlDisplay *(*)(const char *)>(
++		dlsym(lib, "wl_display_connect"));
++	auto roundtripFn = reinterpret_cast<int (*)(P30WlDisplay *)>(
++		dlsym(lib, "wl_display_roundtrip"));
++	auto disconnectFn = reinterpret_cast<void (*)(P30WlDisplay *)>(
++		dlsym(lib, "wl_display_disconnect"));
++	auto marshal = reinterpret_cast<P30WlMarshalFlagsFn>(
++		dlsym(lib, "wl_proxy_marshal_flags"));
++	auto addListener = reinterpret_cast<P30WlAddListenerFn>(
++		dlsym(lib, "wl_proxy_add_listener"));
++	auto destroy = reinterpret_cast<P30WlDestroyFn>(
++		dlsym(lib, "wl_proxy_destroy"));
++	auto regIface = static_cast<const P30WlInterface *>(
++		dlsym(lib, "wl_registry_interface"));
++	auto outIface = static_cast<const P30WlInterface *>(
++		dlsym(lib, "wl_output_interface"));
++
++	if (!connectFn || !roundtripFn || !disconnectFn || !marshal ||
++	    !addListener || !destroy || !regIface || !outIface) {
++		dlclose(lib);
++		return 0;
++	}
++
++	P30WlDisplay *dpy = connectFn(nullptr);
++	if (!dpy) {
++		dlclose(lib);
++		return 0;
++	}
++
++	P30WlCtx ctx{ marshal, addListener, destroy, outIface, nullptr, 0 };
++	P30WlProxy *reg = marshal(reinterpret_cast<P30WlProxy *>(dpy),
++				  1, regIface, 1, 0, nullptr);
++	if (reg) {
++		addListener(reg,
++			    reinterpret_cast<void (**)(void)>(
++				    const_cast<P30WlRegistryListener *>(&kP30WlRegistryListener)),
++			    &ctx);
++		roundtripFn(dpy);
++		if (ctx.output) {
++			roundtripFn(dpy);
++			destroy(ctx.output);
++		}
++		destroy(reg);
++	}
++
++	disconnectFn(dpy);
++	dlclose(lib);
++	return ctx.deg;
++}
++
+ } /* namespace */
+ 
+ CameraConfiguration::Status SimpleCameraConfiguration::validate()
+@@ -1143,6 +1286,47 @@ CameraConfiguration::Status SimpleCameraConfiguration::validate()
+ 
+ 	Orientation requestedOrientation = orientation;
+ 	combinedTransform_ = sensor->computeTransform(&orientation);
++
++	/*
++	 * Compensate for the active Wayland compositor output transform when the
++	 * caller asks for upright output (Rotate0), matching Android camera
++	 * preview geometry across Portrait, Landscape, and inverted rotations.
++	 */
++	/*
++	 * PipeWire spa-libcamera reuses CameraConfiguration across re-validations
++	 * after validate() has already mutated orientation, so always recompute
++	 * against the sensor physical mounting rotation and live wl_output transform
++	 * unless the caller explicitly disabled display compensation.
++	 */
++	if (!std::getenv("P30_CAMERA_NO_DISPLAY_ROTATION")) {
++		int displayDeg = p30QueryWaylandOutputTransformDeg();
++		int sensorRot = sensor->properties()
++					.get(properties::Rotation)
++					.value_or(0);
++		/* P5Y6 front module is mounted opposite the reported angle. */
++		if (sensor->model() == "ov02a10")
++			sensorRot = (sensorRot + 180) % 360;
++		int effectiveRot = (sensorRot - displayDeg + 360) % 360;
++		if (effectiveRot == 0) {
++			combinedTransform_ = Transform::Identity;
++			orientation = Orientation::Rotate0;
++		} else if (effectiveRot == 180) {
++			Orientation flipTarget = orientationFromRotation((sensor->properties().get(properties::Rotation).value_or(0) + 180) % 360);
++			Orientation check = flipTarget;
++			Transform t = sensor->computeTransform(&check);
++			if (check == flipTarget) {
++				combinedTransform_ = t;
++				orientation = Orientation::Rotate0;
++			} else {
++				combinedTransform_ = Transform::Identity;
++				orientation = Orientation::Rotate180;
++			}
++		} else {
++			combinedTransform_ = Transform::Identity;
++			orientation = orientationFromRotation(effectiveRot);
++		}
++	}
++
+ 	if (orientation != requestedOrientation)
+ 		status = Adjusted;
+ 
+diff --git a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+index 2804315..fc3a989 100644
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -406,13 +406,31 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 			},
+ 			.sensorDelays = { },
+ 		} },
++		{ "ov02a10", {
++			.unitCellSize = { 1750, 1750 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeColorBars, 1 },
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2,
++			},
++		} },
+ 		{ "ov5675", {
+ 			.unitCellSize = { 1120, 1120 },
+ 			.testPatternModes = {
+ 				{ controls::draft::TestPatternModeOff, 0 },
+ 				{ controls::draft::TestPatternModeColorBars, 1 },
+ 			},
+-			.sensorDelays = { },
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2,
++			},
+ 		} },
+ 		{ "ov5693", {
+ 			.unitCellSize = { 1400, 1400 },
+diff --git a/src/libcamera/software_isp/software_isp.cpp b/src/libcamera/software_isp/software_isp.cpp
+index c73a16c..c1e060d 100644
+--- a/src/libcamera/software_isp/software_isp.cpp
++++ b/src/libcamera/software_isp/software_isp.cpp
+@@ -82,7 +82,7 @@ LOG_DEFINE_CATEGORY(SoftwareIsp)
+ SoftwareIsp::SoftwareIsp(PipelineHandler *pipe, const CameraSensor *sensor,
+ 			 ControlInfoMap *ipaControls)
+ 	: ispWorkerThread_("SWIspWorker"),
+-	  dmaHeap_(DmaBufAllocator::DmaBufAllocatorFlag::CmaHeap |
++	  dmaHeap_(
+ 		   DmaBufAllocator::DmaBufAllocatorFlag::SystemHeap |
+ 		   DmaBufAllocator::DmaBufAllocatorFlag::UDmaBuf)
+ {

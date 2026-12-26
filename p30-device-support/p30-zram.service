@@ -1,0 +1,16 @@
+[Unit]
+Description=P30 ZSTD ZRAM swap setup
+DefaultDependencies=no
+After=local-fs-pre.target
+Before=swap.target shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=!/run/systemd/generator/systemd-zram-setup@zram0.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/p30/p30-zram.sh
+ExecStop=/bin/sh -c 'swapoff /dev/zram0 2>/dev/null || true; echo 1 > /sys/block/zram0/reset 2>/dev/null || true'
+
+[Install]
+WantedBy=swap.target

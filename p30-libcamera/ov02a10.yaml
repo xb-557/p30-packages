@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: CC0-1.0
+# Teclast P30 (P5Y6) front camera OV02A10 simple IPA tuning.
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4096
+  - Awb:
+  - Adjust:
+  - Agc:
+...

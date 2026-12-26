@@ -1,0 +1,14 @@
+[Unit]
+Description=P30 PMSYS CM4 SensorHub boot
+After=p30-console.service
+ConditionPathExists=/dev/trusty-ipc-dev0
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 4
+ExecStart=/usr/bin/python3 -u /usr/lib/p30/p30-pmsys-boot.py
+TimeoutStartSec=30
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

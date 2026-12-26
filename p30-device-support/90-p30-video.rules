@@ -1,0 +1,13 @@
+# Teclast P30 (P5Y6): give the logged-in desktop user access to the VSP video
+# decoder and the DMA-BUF heaps a VA-API client needs for zero-copy output.
+#
+# Without this, hardware decode works only as root: /dev/sprd_vsp and
+# /dev/dma_heap/* are created as root:root 0600, so Chrome, Firefox and mpv
+# running as the desktop user fail with EACCES during surface allocation.
+
+SUBSYSTEM=="dma_heap", KERNEL=="system", MODE="0660", GROUP="video"
+SUBSYSTEM=="dma_heap", KERNEL=="system-uncached", MODE="0660", GROUP="video"
+SUBSYSTEM=="dma_heap", KERNEL=="default_cma_region", MODE="0660", GROUP="video"
+SUBSYSTEM=="dma_heap", KERNEL=="reserved", MODE="0660", GROUP="video"
+
+SUBSYSTEM=="misc", KERNEL=="sprd_vsp", MODE="0660", GROUP="video"

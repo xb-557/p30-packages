@@ -1,0 +1,13 @@
+[Unit]
+Description=P30 BQ25601 hardware bypass charging and battery care
+After=local-fs.target
+ConditionPathExists=/sys/class/power_supply/bq256xx-charger/charge_type
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/p30/p30-battery-care.py daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

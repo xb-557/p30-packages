@@ -1,0 +1,11 @@
+post_install() {
+    sh "/usr/lib/p30/p30-device-setup.sh"
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        systemctl enable p30-console.service p30-wlan.service p30-bt.service p30-pmsys.service p30-screen.service p30-cpu7-guard.service p30-eight-core.service p30-battery-care.service p30-zram.service || true
+    fi
+}
+
+post_upgrade() {
+    post_install
+}

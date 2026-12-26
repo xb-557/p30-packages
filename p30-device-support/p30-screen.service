@@ -1,0 +1,13 @@
+[Unit]
+Description=P30 power key and touchscreen blanking
+After=systemd-udevd.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/lib/p30/p30-screen.py
+ExecStopPost=/bin/sh -c 'echo 0 > /sys/class/backlight/backlight/bl_power'
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

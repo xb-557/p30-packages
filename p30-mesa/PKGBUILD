@@ -1,0 +1,192 @@
+pkgbase=mesa-denial
+pkgname=(
+  mesa-denial
+  vulkan-panfrost-denial
+  vulkan-mesa-implicit-layers-denial
+)
+pkgver=27.0.0_devel.20261221.t70pro
+pkgrel=1
+arch=(aarch64)
+url="https://github.com/t70-pro-multi-os/mesa"
+license=("MIT AND BSD-3-Clause AND SGI-B-2.0")
+makedepends=(
+  bison
+  clang
+  expat
+  flex
+  glslang
+  libdisplay-info
+  libdrm
+  libelf
+  libglvnd
+  libx11
+  libxcb
+  libxext
+  libxrandr
+  libxshmfence
+  libxxf86vm
+  llvm
+  meson
+  ninja
+  python-mako
+  python-packaging
+  python-pyyaml
+  rust
+  rust-bindgen
+  spirv-llvm-translator
+  spirv-tools
+  systemd-libs
+  wayland
+  wayland-protocols
+  xcb-util-keysyms
+  xorgproto
+  zlib
+  zstd
+)
+options=(!debug !lto)
+source=(
+  "mesa-t70pro.tar.gz::https://codeload.github.com/t70-pro-multi-os/mesa/tar.gz/refs/heads/t70pro"
+  "p30-panvk-v9.patch"
+)
+sha256sums=(
+  'ba44d13ed4129e6cb36d17b7d7ec4b7a1f566e76799887322e07e8cb07c60150'
+  'a40a0e28b1c09fb730f090f8b72f720899ad2f70468b7b4b4de4ae54ec871534'
+)
+
+prepare() {
+  cd "$srcdir/mesa-t70pro"
+  echo "$pkgver-p30.$pkgrel" > VERSION
+  patch -Np1 < "$srcdir/p30-panvk-v9.patch"
+}
+
+build() {
+  local src="$srcdir/mesa-t70pro"
+  local clc="$srcdir/clc-build"
+  local build="$srcdir/build-rel"
+
+  if [ ! -x "$clc/src/panfrost/clc/panfrost_compile" ]; then
+    meson setup "$clc" "$src" \
+      --buildtype=release \
+      -D gallium-drivers=panfrost \
+      -D panfrost-rust=false \
+      -D vulkan-drivers= \
+      -D platforms= \
+      -D glx=disabled \
+      -D egl=disabled \
+      -D gbm=disabled \
+      -D gles1=disabled \
+      -D gles2=disabled \
+      -D llvm=enabled \
+      -D valgrind=disabled \
+      -D libunwind=disabled \
+      -D mesa-clc=enabled \
+      -D precomp-compiler=enabled
+    meson compile -C "$clc" -j 6 mesa_clc vtn_bindgen2 panfrost_compile
+  fi
+
+  export PATH="$clc/src/compiler/clc:$clc/src/compiler/spirv:$clc/src/panfrost/clc:$PATH"
+  if [ ! -f "$build/build.ninja" ]; then
+    meson setup "$build" "$src" \
+      --prefix=/usr \
+      --libexecdir=lib \
+      --buildtype=plain \
+      --optimization=2 \
+      --wrap-mode=default \
+      -D b_ndebug=true \
+      -D android-libbacktrace=disabled \
+      -D platforms=x11,wayland \
+      -D gallium-drivers=panfrost \
+      -D gallium-extra-hud=false \
+      -D gallium-mediafoundation=disabled \
+      -D gallium-rusticl=false \
+      -D gallium-va=disabled \
+      -D gles1=disabled \
+      -D gles2=enabled \
+      -D opengl=true \
+      -D egl=enabled \
+      -D gbm=enabled \
+      -D glx=dri \
+      -D glvnd=enabled \
+      -D html-docs=disabled \
+      -D intel-rt=disabled \
+      -D libunwind=disabled \
+      -D llvm=disabled \
+      -D mesa-clc=system \
+      -D precomp-compiler=system \
+      -D panfrost-rust=true \
+      -D lmsensors=disabled \
+      -D microsoft-clc=disabled \
+      -D teflon=false \
+      -D valgrind=disabled \
+      -D video-codecs= \
+      -D vulkan-drivers=panfrost \
+      -D vulkan-layers=device-select \
+      -D vulkan-manifest-per-architecture=false \
+      -D vulkan-icd-dir=/usr/share/vulkan/icd.d
+  fi
+
+  meson compile -C "$build" -j 6
+}
+
+_pick() {
+  local p="$1" f d; shift
+  for f; do
+    d="$srcdir/$p/${f#$pkgdir/}"
+    mkdir -p "$(dirname "$d")"
+    mv -v "$f" "$d"
+    rmdir -p --ignore-fail-on-non-empty "$(dirname "$f")"
+  done
+}
+
+package_mesa-denial() {
+  pkgdesc="Open-source OpenGL drivers (Mesa 27.0.0-devel t70pro + Kraid for P30)"
+  depends=(
+    expat glibc libdrm libelf libgcc libglvnd libstdc++
+    libx11 libxcb libxext libxshmfence libxxf86vm spirv-tools
+    wayland zlib zstd
+  )
+  provides=("mesa=$pkgver" "mesa-libgl=$pkgver" opengl-driver)
+  conflicts=(mesa mesa-libgl)
+
+  rm -rf "$srcdir/vkpan" "$srcdir/vklayers"
+  DESTDIR="$pkgdir" meson install -C "$srcdir/build-rel" --no-rebuild
+
+  (
+    cd "$pkgdir"
+    _pick vkpan usr/lib/libvulkan_panfrost.so
+    _pick vkpan usr/share/vulkan/icd.d/panfrost_icd.json
+
+    _pick vklayers usr/lib/libVkLayer_MESA_device_select.so
+    _pick vklayers usr/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json
+  )
+
+  install -Dm644 "$srcdir/mesa-t70pro/docs/license.rst" \
+    -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+
+package_vulkan-panfrost-denial() {
+  pkgdesc="Open-source Vulkan driver for Mali GPUs (PanVK v9 JM + Kraid + P30 fix)"
+  depends=(
+    expat glibc libdisplay-info.so libdrm libgcc libstdc++
+    libx11 libxcb libxshmfence spirv-tools systemd-libs
+    vulkan-icd-loader vulkan-mesa-implicit-layers-denial
+    wayland xcb-util-keysyms zlib zstd
+  )
+  provides=("vulkan-panfrost=$pkgver" vulkan-driver)
+  conflicts=(vulkan-panfrost)
+
+  mv "$srcdir/vkpan/"* "$pkgdir/"
+  install -Dm644 "$srcdir/mesa-t70pro/docs/license.rst" \
+    -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+
+package_vulkan-mesa-implicit-layers-denial() {
+  pkgdesc="Mesa's implicit Vulkan layers (Mesa 27.0.0-devel t70pro for P30)"
+  depends=(glibc libdrm libxcb wayland)
+  provides=("vulkan-mesa-implicit-layers=$pkgver")
+  conflicts=(vulkan-mesa-implicit-layers vulkan-mesa-device-select)
+
+  mv "$srcdir/vklayers/"* "$pkgdir/"
+  install -Dm644 "$srcdir/mesa-t70pro/docs/license.rst" \
+    -t "$pkgdir/usr/share/licenses/$pkgname"
+}

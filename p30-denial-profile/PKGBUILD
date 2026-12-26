@@ -1,0 +1,24 @@
+pkgname=p30-denial-profile
+pkgver=1
+pkgrel=3
+pkgdesc='Denial session and power key policy for Teclast P30'
+arch=(any)
+license=(GPL-2.0-only)
+depends=(p30-device-support denial denial-flutter-engine greetd
+         archlinux-appstream-data noto-fonts-emoji kitty htop less
+         denial-app-packages denial-app-sensors battery-stats hapticd)
+
+package() {
+    local units="$pkgdir/usr/lib/systemd"
+    install -d "$pkgdir/usr/lib/tmpfiles.d"
+    printf '%s\n' 'z /sys/devices/platform/soc/23100000.gpu/devfreq/23100000.gpu/min_freq 0664 root p30 -' \
+        > "$pkgdir/usr/lib/tmpfiles.d/p30-denial-gpu.conf"
+    install -d "$units/logind.conf.d" "$units/system/p30-screen.service.d"
+    # Phonewave 7dd3d55, image/rootfs/usr/lib/systemd/logind.conf.d
+    printf '%s\n' '[Login]' 'HandlePowerKey=ignore' 'HandlePowerKeyLongPress=ignore' \
+        > "$units/logind.conf.d/70-phone-power-key.conf"
+    # The Debian fallback grabs the touch device and blanks the backlight
+    # independently of Denial's KMS state.
+    printf '%s\n' '[Unit]' 'ConditionPathExists=!/usr/bin/denial-session' \
+        > "$units/system/p30-screen.service.d/70-denial.conf"
+}

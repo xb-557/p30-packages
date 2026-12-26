@@ -1,0 +1,103 @@
+#!/usr/bin/python3 -I
+"""Teclast P30: select an already successful Android A from Linux B."""
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+import zlib
+
+OFFSET = 2048
+ROOT = Path("/dev/disk/by-partlabel")
+PROGRAM = "/usr/bin/p30-boot-android"
+
+
+def plan(old):
+    if len(old) != 32 or old[:10] != b"_b\0\0BCAB\x01\x02":
+        raise ValueError("启动记录格式不符或当前不是 B 槽")
+    if zlib.crc32(old[:28]) != int.from_bytes(old[28:], "little"):
+        raise ValueError("启动记录 CRC32 校验失败")
+    a, b = struct.unpack_from("<HH", old, 12)
+    if not (a & 128 and a & 15) or a & 256:
+        raise ValueError("A 槽未标记启动成功或存在校验错误")
+    if b & 15 != 15 or b & 256 or not b & 240:
+        raise ValueError("B 槽元数据异常或已切换")
+    new = bytearray(old)
+    # Preserve successful_boot, boot attempts, suffix and all reserved fields.
+    struct.pack_into("<HH", new, 12, a | 15, (b & ~15) | 14)
+    struct.pack_into("<I", new, 28, zlib.crc32(new[:28]))
+    return bytes(new)
+
+
+def write_checked(fd, data):
+    if os.pwrite(fd, data, OFFSET) != 32:
+        raise OSError("启动记录写入不完整")
+    os.fsync(fd)
+    if os.pread(fd, 32, OFFSET) != data:
+        raise OSError("启动记录回读不符")
+
+
+def select(reboot):
+    if Path("/proc/device-tree/compatible").read_bytes().split(b"\0")[0] != b"teclast,p30":
+        raise ValueError("仅支持 Teclast P30")
+    for name, part in (("misc", 4), ("boot_a", 37), ("boot_b", 38)):
+        path = ROOT / name
+        if not path.is_block_device() or path.resolve() != Path(f"/dev/mmcblk0p{part}"):
+            raise ValueError("分区不匹配 " + name)
+    with (ROOT / "boot_a").open("rb") as f:
+        if f.read(8) != b"ANDROID!":
+            raise ValueError("boot_a 镜像头无效")
+    with (ROOT / "misc").open("r+b" if reboot else "rb", buffering=0) as f:
+        fd = f.fileno()
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        old = os.pread(fd, 32, OFFSET)
+        new = plan(old)
+        if not reboot:
+            print("检查通过。Linux B → Android A。尚未写入，执行 sudo p30-boot-android --reboot 切换。")
+            return
+        folder = Path("/var/lib/p30-boot-android")
+        folder.mkdir(mode=0o700, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=folder, prefix="misc-", delete=False) as dest:
+            dest.write(old)
+            dest.flush()
+            os.fsync(dest.fileno())
+            print("控制块备份", dest.name, flush=True)
+        os.sync()
+        if os.pread(fd, 32, OFFSET) != old:
+            raise ValueError("启动记录已变化，取消操作")
+        try:
+            write_checked(fd, new)
+            subprocess.run(["/usr/bin/systemctl", "reboot"], check=True)
+        except (OSError, subprocess.CalledProcessError):
+            write_checked(fd, old)
+            raise
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--gui", action="store_true")
+    group.add_argument("--reboot", action="store_true")
+    group.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    if args.gui:
+        question = ["zenity", "--question", "--title=切换系统",
+                    "--text=保存工作后重启到 Android A 槽？", "--ok-label=重启到安卓", "--cancel-label=取消"]
+        if subprocess.call(question):
+            return
+        result = subprocess.run(["sudo", "-n", PROGRAM, "--reboot"], capture_output=True, text=True)
+        if result.returncode:
+            subprocess.call(["zenity", "--error", "--no-markup", "--text=" + result.stderr.strip()])
+        return
+    if os.geteuid():
+        parser.error("请使用 sudo 运行")
+    try:
+        select(args.reboot)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        parser.exit(1, str(exc) + "\n")
+
+
+if __name__ == "__main__":
+    main()

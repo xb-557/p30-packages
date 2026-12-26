@@ -1,0 +1,19 @@
+[Unit]
+Description=P30 Bluetooth SIPC binding after WLAN firmware load
+After=p30-wlan.service
+Wants=p30-wlan.service
+Before=bluetooth.service
+ConditionPathExists=/sys/module/btsprdsipc/parameters/p30_enable
+StartLimitIntervalSec=180
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/p30/p30-bt.sh
+TimeoutStartSec=35
+Restart=on-failure
+RestartSec=5
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

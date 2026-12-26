@@ -1,0 +1,161 @@
+pkgname=p30-device-support
+pkgver=0.158
+pkgrel=2
+pkgdesc='Teclast P30 board services and desktop integration'
+arch=(any)
+url='https://github.com/xb-557/p30-packages'
+license=('GPL-2.0-only')
+depends=(python systemd)
+install=p30-device-support.install
+backup=(
+  'etc/mpv/mpv.conf'
+  'etc/NetworkManager/conf.d/10-p30.conf'
+  'etc/NetworkManager/conf.d/90-p30-wifi.conf'
+  'etc/p30/battery-care.conf'
+  'etc/pipewire/pipewire.conf.d/90-p30-mic.conf'
+  'etc/sysctl.d/90-p30-zram.conf'
+  'etc/systemd/sleep.conf.d/90-p30.conf'
+  'etc/wireplumber/wireplumber.conf.d/90-p30-bluetooth.conf'
+  'etc/wireplumber/wireplumber.conf.d/91-p30-jack.conf'
+)
+source=(
+  'mpv.conf'
+  '10-p30.conf'
+  '90-p30-wifi.conf'
+  'battery-care.conf'
+  '90-p30-mic.conf'
+  '90-p30-zram.conf'
+  '90-p30.conf'
+  '90-p30-bluetooth.conf'
+  '91-p30-jack.conf'
+  'p30-battery-care'
+  'p30-audiotest.py'
+  'p30-battery-care.py'
+  'p30-bt.sh'
+  'p30-console.sh'
+  'p30-device-setup.sh'
+  'p30-eight-core.py'
+  'p30-fallback.sh'
+  'p30-pmsys-boot.py'
+  'p30-s2idle-test.sh'
+  'p30-screen.py'
+  'p30-shot.py'
+  'p30-shot.sh'
+  'p30-wlan.sh'
+  'p30-zram.sh'
+  '90-p30-start.conf'
+  'p30-battery-care.service'
+  'p30-bt.service'
+  'p30-console.service'
+  'p30-cpu7-guard.service'
+  '20-big-cap.conf'
+  'p30-eight-core.service'
+  'p30-fallback.service'
+  'p30-fallback.timer'
+  'p30-pmsys.service'
+  '20-cpu-affinity.conf'
+  'p30-screen.service'
+  'p30-wlan.service'
+  'p30-zram.service'
+  'p30-root-shutdown'
+  'p30-acm'
+  'p30-cpu7'
+  '90-p30-video.rules'
+  'HiFi.conf'
+  'P30.conf'
+  'p30-jack.lua'
+)
+sha256sums=(
+  '03733b83e834a59dd1daddccf829e3e24ac9806d226ee29da9d794aff587da80'
+  '69847565f846276b34a113478598154b9f230ac191247e193daaf2588546b90e'
+  'b64b2e3c9dd074a7ffc1376859f86b279d623fa25fdcf821803d7b35aff723ca'
+  'd511785beda5c97bb16d35908cb3ab00b0be9a8f8ed2d32de4855d95de1d2e89'
+  '7916ecff19da6d9bee79da6b0f1e193458ec7e618a698b9ef08c40ca57622696'
+  '417d45bc5fac56afe80b2b4ef2567d6240a9296e354c302c5d06c605e6bad984'
+  '7d7ea8ce14cf61a95bb374e1c907f8e255c3fb84d94ec3d0b6eafc2cdf88ba62'
+  '474e18b8a5ee315f76d8bd11992f604d3801e5693d7c0f995200d70da6d960e6'
+  '2acbb69b2d0d7860329c5206afdd5acce648780b016b00d58cddc6e1252c00e5'
+  '86b57e1ff5a4af5f0137a9e136cd90234b23202b17b0fefe30361a39d990da73'
+  '4e5d61278c824ad715fb7ab7482599c10ed93ff5f116921737df3e60878eb3a8'
+  '199c5619262f72f9de4bf073b89cf3fbe2a0bb8d3069eaa07a30e349f34a71f8'
+  '585d155b8e1c55148ed122b639f8c886f0148c8603f8ba633dcefa6dae0ae8be'
+  '62f5dc84f92a7f6b1f59a35cd6c542df4ff99f1d9ce478ed0de54f1276fa7491'
+  '497e2f061d039f75850295a9325a3c31f0a8f8bf1e27a424bdd80bbd8e1929aa'
+  '2d15ccc5eba2e8d9f04cd281eedd0928be40612c2555b0325c74f943b0f3e5d6'
+  'da595d6ce6161e18529e4310575c40572f15fc6e2a071b2897a5500d629968b0'
+  '426f0be1e693aecb89c0e28da9792041a77d337b1bbe0402d31a1dbc25e6c31d'
+  '9d056dffd54b6f06c9478e06513adb7c629f90d26a48e045a6ac64b30c15dc8f'
+  '66ee096169a62a2c169252e4c0ea228d80f81762208da0755121d2b555053d39'
+  '9c5f5e65d91b8acdc9979e85a072d5bdac8f21ab154f19ad6af225b470a5c897'
+  'a54e656e547fe64f2e3427d11c8e01e66df46303517f27bc650068bb454bee18'
+  'eacee8177c946ae3bfc19f752536d6ff6037857c629fd1347c2e423e634053cb'
+  '681a9802af203303e0e6c0ad062f7a47865ea8cb9a187747702dfb4a35cd94c9'
+  '25de490f4caca96412ea2fbd399bd856cbfb8b6b236dbc2a59717d8ef1b6e8b6'
+  'abecb6e344399ff65add5e3e5a9c83aa4c7fdb9a2c270e7aa4dbc0071d653d2d'
+  '9f48b215b0bac1c5236227c917cc3f83c5b2750d6b51d1edcd32c7c6fd9a43ee'
+  'a00d870302449437e60525eb664ba535c50e090abbf5c37a9d0cd308432d4ad9'
+  '8dedbbb47e6a7a91f305b5be0ee92eb273a78144c3e15d09ecf00930565dbf3b'
+  'ffb5624fbe020a6f475f2f8209fc35ceddb7214b9218c96a7e1ba28c523b92d1'
+  'b2730e50fb86780fee1d5b417bb9fc35704c36cb82108a2a039a9bcb063f9bae'
+  '3769d8b4af75d52a229494402fe65d4fa30d15c6b2c9ab8be6ddf64d09a6aaa9'
+  '1735e7a42710d95d4f634a0a2c149a405b83d8452343a71480e04d33d15e2814'
+  '379b4057cffea81c67afe9fe867234ab727e13965a0a52f8a46b34c482f8d19d'
+  '900ab53de74c8439609a95f1628f859f7956b08ff68b5f923ed02a917cdae873'
+  '86a0ee9b96c8a1250b87f69f6f2d7c2ef58b89da2eccddd7cab7330044df7911'
+  'b7ed3036f4c0312ba99d3cf6ecc315aa7e4bf07ef3102f7546cc4d140a7d27dd'
+  '7663a3bdef009c6ecace35cbf41d3fde0934a34aef79fc005b4e9276d2921302'
+  'd8af8c56a36edc98fc9e3e71e0d7066bd622bacf88c6eb188b0f4d564839b271'
+  'e227b63d7401528374195391b7442354b1d3cb860aa57c5f8f21714b49dfd074'
+  'd2ace3904f670f4745d6a691aa8d7a75ef8224724e25cb6c263212bace379afe'
+  'f7f39dcaa921ededf5fcde6837e0931660a45c9fb0637a5ff52cc9335e9e6b5a'
+  '3f701eb3e515bce904f99deed1c15605e3460e4e62d869e539315667463d349e'
+  'c477ee211b7f3e7cd9838bd2026487ae0b454ba0723bea148827f602f9451bf0'
+  '8b6d81b5f69db89d9bda087b5d7f2e6f03d2f5c20527d675edabb0df9fbd82bb'
+)
+package() {
+  install -Dm644 "$srcdir/mpv.conf" "$pkgdir/etc/mpv/mpv.conf"
+  install -Dm644 "$srcdir/10-p30.conf" "$pkgdir/etc/NetworkManager/conf.d/10-p30.conf"
+  install -Dm644 "$srcdir/90-p30-wifi.conf" "$pkgdir/etc/NetworkManager/conf.d/90-p30-wifi.conf"
+  install -Dm644 "$srcdir/battery-care.conf" "$pkgdir/etc/p30/battery-care.conf"
+  install -Dm644 "$srcdir/90-p30-mic.conf" "$pkgdir/etc/pipewire/pipewire.conf.d/90-p30-mic.conf"
+  install -Dm644 "$srcdir/90-p30-zram.conf" "$pkgdir/etc/sysctl.d/90-p30-zram.conf"
+  install -Dm644 "$srcdir/90-p30.conf" "$pkgdir/etc/systemd/sleep.conf.d/90-p30.conf"
+  install -Dm644 "$srcdir/90-p30-bluetooth.conf" "$pkgdir/etc/wireplumber/wireplumber.conf.d/90-p30-bluetooth.conf"
+  install -Dm644 "$srcdir/91-p30-jack.conf" "$pkgdir/etc/wireplumber/wireplumber.conf.d/91-p30-jack.conf"
+  install -Dm755 "$srcdir/p30-battery-care" "$pkgdir/usr/bin/p30-battery-care"
+  install -Dm755 "$srcdir/p30-audiotest.py" "$pkgdir/usr/lib/p30/p30-audiotest.py"
+  install -Dm755 "$srcdir/p30-battery-care.py" "$pkgdir/usr/lib/p30/p30-battery-care.py"
+  install -Dm755 "$srcdir/p30-bt.sh" "$pkgdir/usr/lib/p30/p30-bt.sh"
+  install -Dm755 "$srcdir/p30-console.sh" "$pkgdir/usr/lib/p30/p30-console.sh"
+  install -Dm755 "$srcdir/p30-device-setup.sh" "$pkgdir/usr/lib/p30/p30-device-setup.sh"
+  install -Dm755 "$srcdir/p30-eight-core.py" "$pkgdir/usr/lib/p30/p30-eight-core.py"
+  install -Dm755 "$srcdir/p30-fallback.sh" "$pkgdir/usr/lib/p30/p30-fallback.sh"
+  install -Dm755 "$srcdir/p30-pmsys-boot.py" "$pkgdir/usr/lib/p30/p30-pmsys-boot.py"
+  install -Dm755 "$srcdir/p30-s2idle-test.sh" "$pkgdir/usr/lib/p30/p30-s2idle-test.sh"
+  install -Dm755 "$srcdir/p30-screen.py" "$pkgdir/usr/lib/p30/p30-screen.py"
+  install -Dm755 "$srcdir/p30-shot.py" "$pkgdir/usr/lib/p30/p30-shot.py"
+  install -Dm755 "$srcdir/p30-shot.sh" "$pkgdir/usr/lib/p30/p30-shot.sh"
+  install -Dm755 "$srcdir/p30-wlan.sh" "$pkgdir/usr/lib/p30/p30-wlan.sh"
+  install -Dm755 "$srcdir/p30-zram.sh" "$pkgdir/usr/lib/p30/p30-zram.sh"
+  install -Dm644 "$srcdir/90-p30-start.conf" "$pkgdir/usr/lib/systemd/system/gdm.service.d/90-p30-start.conf"
+  install -Dm644 "$srcdir/p30-battery-care.service" "$pkgdir/usr/lib/systemd/system/p30-battery-care.service"
+  install -Dm644 "$srcdir/p30-bt.service" "$pkgdir/usr/lib/systemd/system/p30-bt.service"
+  install -Dm644 "$srcdir/p30-console.service" "$pkgdir/usr/lib/systemd/system/p30-console.service"
+  install -Dm644 "$srcdir/p30-cpu7-guard.service" "$pkgdir/usr/lib/systemd/system/p30-cpu7-guard.service"
+  install -Dm644 "$srcdir/20-big-cap.conf" "$pkgdir/usr/lib/systemd/system/p30-cpu7-guard.service.d/20-big-cap.conf"
+  install -Dm644 "$srcdir/p30-eight-core.service" "$pkgdir/usr/lib/systemd/system/p30-eight-core.service"
+  install -Dm644 "$srcdir/p30-fallback.service" "$pkgdir/usr/lib/systemd/system/p30-fallback.service"
+  install -Dm644 "$srcdir/p30-fallback.timer" "$pkgdir/usr/lib/systemd/system/p30-fallback.timer"
+  install -Dm644 "$srcdir/p30-pmsys.service" "$pkgdir/usr/lib/systemd/system/p30-pmsys.service"
+  install -Dm644 "$srcdir/20-cpu-affinity.conf" "$pkgdir/usr/lib/systemd/system/p30-pmsys.service.d/20-cpu-affinity.conf"
+  install -Dm644 "$srcdir/p30-screen.service" "$pkgdir/usr/lib/systemd/system/p30-screen.service"
+  install -Dm644 "$srcdir/p30-wlan.service" "$pkgdir/usr/lib/systemd/system/p30-wlan.service"
+  install -Dm644 "$srcdir/p30-zram.service" "$pkgdir/usr/lib/systemd/system/p30-zram.service"
+  install -Dm755 "$srcdir/p30-root-shutdown" "$pkgdir/usr/lib/systemd/system-shutdown/p30-root-shutdown"
+  install -Dm755 "$srcdir/p30-acm" "$pkgdir/usr/lib/systemd/system-sleep/p30-acm"
+  install -Dm755 "$srcdir/p30-cpu7" "$pkgdir/usr/lib/systemd/system-sleep/p30-cpu7"
+  install -Dm644 "$srcdir/90-p30-video.rules" "$pkgdir/usr/lib/udev/rules.d/90-p30-video.rules"
+  install -Dm644 "$srcdir/HiFi.conf" "$pkgdir/usr/share/alsa/ucm2/conf.d/P30/HiFi.conf"
+  install -Dm644 "$srcdir/P30.conf" "$pkgdir/usr/share/alsa/ucm2/conf.d/P30/P30.conf"
+  install -Dm644 "$srcdir/p30-jack.lua" "$pkgdir/usr/share/wireplumber/scripts/p30-jack.lua"
+}

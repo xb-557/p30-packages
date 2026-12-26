@@ -1,0 +1,6 @@
+[Unit]
+Description=P30 fallback to Android when display manager fails
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/p30/p30-fallback.sh
