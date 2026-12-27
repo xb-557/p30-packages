@@ -191,3 +191,7 @@ updates. Remove only the files created above to return to packaged entries.
 - The GPU panel shows 休眠 when runtime suspended, even if devfreq retains a clock reading.
 - The sleep.target hook records suspended time. On resume, p30-hid-resume.service checks previously connected, paired and trusted keyboards and mice in the background for about 90 seconds (110 second limit). It rechecks trust and power before each request and waits at least 30 seconds between requests per device. A new sleep stops the worker. Press Shift or move the mouse to wake a sleeping peripheral. Check journalctl -b -u p30-hid-resume for results.
 - The status page estimates charge loss and average current after at least five minutes with a positive charge drop and USB offline at both samples. Keep USB disconnected throughout for a meaningful reading. The last result is in /run/p30-sleep/last. The latest valid offline estimate remains in /run/p30-sleep/offline until reboot, even after a short or plugged-in sleep.
+
+### P30 wireless suspend limitation
+
+Keep the board default of `enabled` for `/sys/devices/platform/wcn/power/wakeup` on kernel 2541b59de. Disabling wakeup here resets the shared Wi-Fi and Bluetooth firmware during suspend. A 24-second RTC test resumed the CPUs but left WLAN commands 11, 5 and 25 and Bluetooth HCI 0x2042 timing out. The remote processor still reported running. Restoring the flag alone did not recover communication. Verify network traffic and Bluetooth input after resume even when the kernel suspend counter reports success.
