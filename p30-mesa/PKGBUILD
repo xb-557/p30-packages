@@ -5,7 +5,7 @@ pkgname=(
   vulkan-mesa-implicit-layers-denial
 )
 pkgver=27.0.0_devel.20261221.t70pro
-pkgrel=2
+pkgrel=3
 arch=(aarch64)
 url="https://github.com/t70-pro-multi-os/mesa"
 license=("MIT AND BSD-3-Clause AND SGI-B-2.0")
@@ -51,7 +51,7 @@ source=(
 )
 sha256sums=(
   'ba44d13ed4129e6cb36d17b7d7ec4b7a1f566e76799887322e07e8cb07c60150'
-  'SKIP'
+  'bf2390a7fac4a04183ee2b45d37fafe2a6d5c01e18f0259f1a0a9cb238342656'
   '3a5166c74240cc05fbd4e3c816b1f75fd113b3e9adccee249606e26a16e00a09'
 )
 

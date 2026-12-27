@@ -52,3 +52,14 @@
 
        /* Reset the tiler before re-issuing the batch */
        if (batch->tiler.ctx_descs.cpu) {
+--- a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
++++ b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+@@ -1292,7 +1292,7 @@
+    switch (nir->info.stage) {
+    case MESA_SHADER_VERTEX:
+       /* Dummy sampler comes after the vertex attributes. */
+-      dummy_sampler_idx = 16;
++      dummy_sampler_idx = MAX_VS_ATTRIBS;
+       break;
+    case MESA_SHADER_TESS_CTRL:
+    case MESA_SHADER_TESS_EVAL:
