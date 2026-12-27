@@ -7,7 +7,7 @@ ConditionPathExists=/run/p30-sleep/resume
 [Service]
 Type=exec
 ExecStart=/usr/bin/p30-control-center --resume-inputs
-RuntimeMaxSec=110
+RuntimeMaxSec=210
 TimeoutStopSec=2
 NoNewPrivileges=yes
 ProtectHome=yes

@@ -1,0 +1,152 @@
+--- a/src/libcamera/software_isp/debayer_cpu.h
++++ b/src/libcamera/software_isp/debayer_cpu.h
+@@ -25,6 +25,7 @@
+ #include "libcamera/internal/software_isp/swstats_cpu.h"
+ 
+ #include "debayer.h"
++#include "p30-isp.h"
+ 
+ namespace libcamera {
+ 
+@@ -147,6 +148,12 @@
+ 	std::array<double, kGammaLookupSize> gammaTable_;
+ 	LookupTable gammaLut_;
+ 	bool ccmEnabled_;
++	std::unique_ptr<P30Isp> isp_;
++	std::vector<uint8_t> nv12_;
++	unsigned int rawFormat_ = 0;
++	bool alpha_ = false;
++	template<bool addAlphaByte, bool ccmEnabled>
++	void renderIsp(uint8_t *dst, unsigned int y);
+ 	DebayerParams params_;
+ 
+ 	debayerFn debayer0_;
+--- a/src/libcamera/software_isp/debayer_cpu.cpp
++++ b/src/libcamera/software_isp/debayer_cpu.cpp
+@@ -702,6 +702,20 @@
+ 		    ~(inputConfig_.patternSize.height - 1);
+ 	window_.width = outputCfg.size.width;
+ 	window_.height = outputCfg.size.height;
++	isp_.reset();
++	rawFormat_ = 0;
++	alpha_ = outputCfg.pixelFormat != formats::RGB888 && outputCfg.pixelFormat != formats::BGR888;
++	if (getenv("P30_HARDWARE_ISP") && !strcmp(getenv("P30_HARDWARE_ISP"), "1") &&
++	    !(window_.x % 4) && !(window_.y % 2) && !(window_.width % 4) &&
++	    inputConfig_.patternSize.height == 2) {
++		switch (inputCfg.pixelFormat) {
++		case formats::SBGGR10_CSI2P: rawFormat_ = V4L2_PIX_FMT_SBGGR10P; break;
++		case formats::SGBRG10_CSI2P: rawFormat_ = V4L2_PIX_FMT_SGBRG10P; break;
++		case formats::SGRBG10_CSI2P: rawFormat_ = V4L2_PIX_FMT_SGRBG10P; break;
++		case formats::SRGGB10_CSI2P: rawFormat_ = V4L2_PIX_FMT_SRGGB10P; break;
++		default: break;
++		}
++	}
+ 
+ 	/*
+ 	 * Set the stats window to the whole processed window. Its coordinates are
+@@ -837,6 +851,24 @@
+  * \param[in] src The source buffer
+  * \param[in] dst The destination buffer
+  */
++/* Keep the IPA's existing gains, colour matrix and gamma after NV12 conversion. */
++template<bool addAlphaByte, bool ccmEnabled>
++void DebayerCpu::renderIsp(uint8_t *dst, unsigned int y)
++{
++	const unsigned int w = window_.width;
++	const uint8_t *luma = nv12_.data() + w * y;
++	const uint8_t *uv = nv12_.data() + w * (window_.height + y / 2);
++	for (unsigned int x = 0; x < w;) {
++		int c = 298 * (luma[x] - 16);
++		int u = uv[x & ~1U] - 128, v = uv[x | 1U] - 128;
++		auto clip = [](int a) { return std::clamp((a + 128) >> 8, 0, 255); };
++		int b = clip(c + 516 * u), g = clip(c - 100 * u - 208 * v), r = clip(c + 409 * v);
++		if (swapRedBlueGains_)
++			std::swap(b, r);
++		STORE_PIXEL(b, g, r)
++	}
++}
++
+ void DebayerCpuThread::process(uint32_t frame, const uint8_t *src, uint8_t *dst)
+ {
+ 	Rectangle &window = debayer_->window_;
+@@ -847,6 +879,13 @@
+ 	/* Adjust dst for yStart_ */
+ 	dst += yStart_ * debayer_->outputConfig_.stride;
+ 
++	if (debayer_->isp_) {
++		auto render = debayer_->alpha_
++			? (debayer_->ccmEnabled_ ? &DebayerCpu::renderIsp<true, true> : &DebayerCpu::renderIsp<true, false>)
++			: (debayer_->ccmEnabled_ ? &DebayerCpu::renderIsp<false, true> : &DebayerCpu::renderIsp<false, false>);
++		for (unsigned int y = yStart_; y < yEnd_; y++)
++			(debayer_->*render)(dst + (y - yStart_) * debayer_->outputConfig_.stride, y);
++	}
+ 	if (debayer_->inputConfig_.patternSize.height == 2)
+ 		process2(frame, src, dst);
+ 	else
+@@ -896,13 +935,15 @@
+ 		shiftLinePointers(linePointers, src);
+ 		memcpyNextLine(linePointers);
+ 		debayer_->stats_->processLine0(frame, y, linePointers, threadIndex_);
+-		debayer_->debayer0(dst, linePointers);
++		if (!debayer_->isp_)
++			debayer_->debayer0(dst, linePointers);
+ 		src += inputStride;
+ 		dst += outputStride;
+ 
+ 		shiftLinePointers(linePointers, src);
+ 		memcpyNextLine(linePointers);
+-		debayer_->debayer1(dst, linePointers);
++		if (!debayer_->isp_)
++			debayer_->debayer1(dst, linePointers);
+ 		src += inputStride;
+ 		dst += outputStride;
+ 	}
+@@ -911,14 +952,16 @@
+ 		shiftLinePointers(linePointers, src);
+ 		memcpyNextLine(linePointers);
+ 		debayer_->stats_->processLine0(frame, yEnd, linePointers, threadIndex_);
+-		debayer_->debayer0(dst, linePointers);
++		if (!debayer_->isp_)
++			debayer_->debayer0(dst, linePointers);
+ 		src += inputStride;
+ 		dst += outputStride;
+ 
+ 		shiftLinePointers(linePointers, src);
+ 		/* next line may point outside of src, use prev. */
+ 		linePointers[2] = linePointers[0];
+-		debayer_->debayer1(dst, linePointers);
++		if (!debayer_->isp_)
++			debayer_->debayer1(dst, linePointers);
+ 		src += inputStride;
+ 		dst += outputStride;
+ 	}
+@@ -1089,6 +1132,21 @@
+ 		return;
+ 	}
+ 
++	if (rawFormat_) {
++		const unsigned int pitch = inputConfig_.stride;
++		const size_t offset = window_.y * pitch + window_.x * 5 / 4;
++		bool first = !isp_;
++		if (first)
++			isp_ = std::make_unique<P30Isp>();
++		if (offset + (window_.height - 1) * pitch + window_.width * 5 / 4 > in.planes()[0].size() ||
++		    !isp_->process(in.planes()[0].data() + offset, pitch, window_.width, window_.height, rawFormat_, nv12_)) {
++			isp_.reset();
++			rawFormat_ = 0;
++			LOG(Debayer, Warning) << "P30 ISP unavailable, using CPU";
++		} else if (first) {
++			LOG(Debayer, Info) << "P30 ISP RAW10 to NV12 " << window_.size();
++		}
++	}
+ 	stats_->startFrame(frame);
+ 
+ 	workPendingMutex_.lock();
+@@ -1134,6 +1192,7 @@
+ 
+ void DebayerCpu::stop()
+ {
++	isp_.reset();
+ 	for (auto &thread : threads_)
+ 		thread->exit();
+ 

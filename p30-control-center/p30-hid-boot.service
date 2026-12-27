@@ -1,0 +1,15 @@
+[Unit]
+Description=P30 reconnect at startup: trusted Bluetooth inputs
+Conflicts=p30-sleep.service
+After=p30-sleep.service bluetooth.service
+ConditionPathExists=/sys/class/bluetooth
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/p30-control-center --boot-inputs
+RuntimeMaxSec=210
+TimeoutStopSec=2
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX

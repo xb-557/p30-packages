@@ -1,0 +1,14 @@
+[Unit]
+Description=Restore P30 panel power saving on an active display
+ConditionPathExists=/sys/module/panel_p5y6/parameters/p30_real_power
+After=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/p30-control-center panel-restore Y
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=graphical.target

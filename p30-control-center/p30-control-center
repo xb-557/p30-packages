@@ -143,16 +143,18 @@ def sleep_event(pre):
         sp.run(["systemctl", "--no-block", "restart", "p30-hid-resume.service"], check=True)
 
 
-def resume_inputs():
+def resume_inputs(boot=False):
     import json, time
     ticket = SLEEP_STATE.parent/"resume"
-    pending = set(json.loads(ticket.read_text()))
-    ticket.unlink()
+    pending = None
+    if not boot:
+        pending = set(json.loads(ticket.read_text()))
+        ticket.unlink()
     start = time.monotonic()
     retry = {}
     # Wait for late advertisements without blocking the desktop or the next sleep.
-    for delay in (3, 5, 8, 12, 15, 15, 15, 15):
-        if not pending:
+    for delay in (2, 3, 5, 8, 12, 15, 15, 15, 15, 20, 20, 20):
+        if pending == set():
             break
         time.sleep(delay)
         try:
@@ -160,6 +162,11 @@ def resume_inputs():
             devices = hid_devices(bus)
         except GLib.Error:
             continue
+        if pending is None:
+            if not devices:
+                continue
+            pending = {p for p, connected in devices.items() if not connected}
+            print("Startup disconnected HID:", len(pending), flush=True)
         for path in sorted(pending):
             if devices.get(path):
                 pending.remove(path)
@@ -173,7 +180,7 @@ def resume_inputs():
                               None, None, Gio.DBusCallFlags.NO_AUTO_START, 1800, None)
             except GLib.Error as error:
                 print("HID request:", Gio.DBusError.get_remote_error(error) or "pending", flush=True)
-    print("HID still unavailable:", len(pending), flush=True)
+    print("HID still unavailable:", len(pending or ()), flush=True)
 
 
 def frequencies():
@@ -330,9 +337,20 @@ def privileged(action, value):
         # Disabling cold initialization with the rails off can strand a dark panel.
         if not panel_ready():
             raise SystemExit("请在内屏亮起后再切换")
+        previous = read(PANEL_POWER)
         PANEL_POWER.write_text(value)
         if read(PANEL_POWER) != value:
             raise SystemExit("面板设置未生效")
+        try:
+            sp.run(["systemctl", "enable" if value == "Y" else "disable",
+                    "p30-panel-power.service"], check=True)
+        except sp.CalledProcessError:
+            if panel_ready():
+                PANEL_POWER.write_text(previous)
+            raise SystemExit("无法保存面板设置")
+    elif action == "panel-restore" and value == "Y":
+        if panel_ready():
+            PANEL_POWER.write_text("Y")
     elif action == "wcn-policy" and value in ("enable", "disable"):
         sp.run(["systemctl", value, WCN_UNIT], check=True)
     elif action == "wcn-sleep" and value in ("pre", "post"):
@@ -461,7 +479,7 @@ class Panel(Gtk.Application):
         self.gpu_page()
         self.card("熄屏时关闭面板供电")
         self.panel_status = self.label("", "dim-label")
-        self.label("实验功能，亮屏可能稍慢。仅本次启动有效，重启恢复默认。", "dim-label")
+        self.label("实验功能，亮屏可能稍慢。选择会保存，重启后亮屏时恢复。", "dim-label")
         self.panel_buttons = [self.button("启用", lambda *_: self.setval("panel-power", "Y")),
                               self.button("停用", lambda *_: self.setval("panel-power", "N"))]
         self.row(*self.panel_buttons)
@@ -754,10 +772,10 @@ class Panel(Gtk.Application):
 if __name__=="__main__":
     if sys.argv[1:] in (["--before-sleep"], ["--after-sleep"]):
         sleep_event(sys.argv[1] == "--before-sleep")
-    elif sys.argv[1:] == ["--resume-inputs"]:
+    elif sys.argv[1:] in (["--resume-inputs"], ["--boot-inputs"]):
         if os.geteuid():
             raise SystemExit(1)
-        resume_inputs()
+        resume_inputs(sys.argv[1] == "--boot-inputs")
     elif len(sys.argv)==3:
         privileged(*sys.argv[1:])
     else:

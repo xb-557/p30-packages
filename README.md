@@ -185,11 +185,11 @@ Fully exit the browser and reopen it from the desktop. Terminal launches
 do not use desktop entries. User overrides take precedence over package
 updates. Remove only the files created above to return to packaged entries.
 
-## Camera 1-6 and Control Center 1-9
+## Camera 1-6 and Control Center 1-10
 
 - The optional 提暗部 toggle lifts shadows in preview, JPEG and MP4. It starts off. The curve preserves black and highlights and does not change sensor exposure.
 - The GPU panel shows 休眠 when runtime suspended, even if devfreq retains a clock reading.
-- The sleep.target hook records suspended time. On resume, p30-hid-resume.service checks previously connected, paired and trusted keyboards and mice in the background for about 90 seconds (110 second limit). It rechecks trust and power before each request and waits at least 30 seconds between requests per device. A new sleep stops the worker. Press Shift or move the mouse to wake a sleeping peripheral. Check journalctl -b -u p30-hid-resume for results.
+- The sleep.target hook records suspended time. On resume, p30-hid-resume.service checks previously connected, paired and trusted keyboards and mice in the background for about 150 seconds plus connection attempts (210 second limit). It rechecks trust and power before each request and waits at least 30 seconds between requests per device. A new sleep stops the worker. Press Shift or move the mouse to wake a sleeping peripheral. Check journalctl -b -u p30-hid-resume for results.
 - The status page estimates charge loss and average current after at least five minutes with a positive charge drop and USB offline at both samples. Keep USB disconnected throughout for a meaningful reading. The last result is in /run/p30-sleep/last. The latest valid offline estimate remains in /run/p30-sleep/offline until reboot, even after a short or plugged-in sleep.
 
 ### P30 wireless suspend limitation
@@ -212,8 +212,19 @@ The sleep service pauses the active sprd-shub-accel IIO buffer and restores it o
 
 Battery-only retest with wireless shutdown disabled: 364 seconds, one s2idle entry per online core, 7.1 mAh and an estimated 69.9 mA. The earlier 69.7 mA sample did not track accelerometer activity. These samples do not establish a battery saving.
 
-### Panel power during screen blanking (Control Center 1-9)
+### Panel power during screen blanking (Control Center 1-10)
 
-With the built-in display lit, select 显示与性能 → 熄屏时关闭面板供电 → 启用. This experimental option applies to every screen blank until disabled or rebooted. The ER88577 panel runs cold initialization on wake, which may take longer. The stock kernel parameter defaults to off on the P30 build. If the panel stays dark, reboot to restore the default.
+With the built-in display lit, select 显示与性能 → 熄屏时关闭面板供电 → 启用. This experimental option applies to every screen blank until disabled. The ER88577 panel runs cold initialization on wake, which may take longer. The stock kernel parameter defaults to off on the P30 build. Version 1-10 remembers this choice with p30-panel-power.service. To recover from a dark panel over USB, run systemctl disable p30-panel-power.service and reboot normally. Never force the parameter off while the panel rails are down.
 
 On kernel 2541b59de, one unplugged 364-second sleep with the option enabled measured 2.9 mAh (28.7 mA estimated). An earlier 364-second run with it disabled measured 69.9 mA. Both used accelerometer pause and normal wireless sleep. Different boots and battery levels limit the comparison. These short samples do not predict overnight battery life.
+
+
+### Startup input recovery and hardware ISP
+
+Control Center 1-10 tries to reconnect paired, trusted, unblocked Bluetooth keyboards and mice on boot. Wake the peripheral if it is asleep. Resume only retries devices connected before suspend. Both jobs stop after a bounded retry window. Check the logs with `journalctl -b -u p30-hid-boot -u p30-hid-resume`.
+
+The private p30-libcamera 0.7.2-5 pipeline can process aligned CSI-2 RAW10 crops through sprd-isp context 1. It keeps CPU statistics, exposure and white balance control, and converts NV12 back to the requested RGB layout. Unsupported formats, busy nodes and failed frames fall back to CPU debayering. To force CPU mode, add `Environment=P30_HARDWARE_ISP=0` under `[Service]` in a user WirePlumber drop-in after 70-p30-camera.conf. Close media apps before running `systemctl --user daemon-reload && systemctl --user restart wireplumber`.
+
+The ISP waits for runtime suspend between sessions. The driver can leave a context stalled after a hardware timeout. If this happens, switch to CPU processing until the next reboot.
+
+To test the ISP without a sensor, stop camera clients and run `g++ -O2 isp-test.cpp -o /tmp/p30-isp-test && /tmp/p30-isp-test` inside p30-libcamera. This checks synthetic color blocks, not real-scene tuning.
