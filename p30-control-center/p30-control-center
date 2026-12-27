@@ -314,10 +314,26 @@ def wcn_sleep(pre):
         raise RuntimeError("BTWF endpoints not restored")
 
 
+PANEL_POWER = Path("/sys/module/panel_p5y6/parameters/p30_real_power")
+
+
+def panel_ready():
+    outputs = list(Path("/sys/class/drm").glob("card*-DSI-1/enabled"))
+    return (len(outputs) == 1 and read(outputs[0]) == "enabled"
+            and read(LIGHT/"bl_power") == "0" and read(PANEL_POWER) in ("Y", "N"))
+
+
 def privileged(action, value):
     if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
         raise SystemExit("设备或权限不匹配")
-    if action == "wcn-policy" and value in ("enable", "disable"):
+    if action == "panel-power" and value in ("Y", "N"):
+        # Disabling cold initialization with the rails off can strand a dark panel.
+        if not panel_ready():
+            raise SystemExit("请在内屏亮起后再切换")
+        PANEL_POWER.write_text(value)
+        if read(PANEL_POWER) != value:
+            raise SystemExit("面板设置未生效")
+    elif action == "wcn-policy" and value in ("enable", "disable"):
         sp.run(["systemctl", value, WCN_UNIT], check=True)
     elif action == "wcn-sleep" and value in ("pre", "post"):
         wcn_sleep(value == "pre")
@@ -443,6 +459,12 @@ class Panel(Gtk.Application):
 
         self.page("显示与性能", "video-display-symbolic")
         self.gpu_page()
+        self.card("熄屏时关闭面板供电")
+        self.panel_status = self.label("", "dim-label")
+        self.label("实验功能，亮屏可能稍慢。仅本次启动有效，重启恢复默认。", "dim-label")
+        self.panel_buttons = [self.button("启用", lambda *_: self.setval("panel-power", "Y")),
+                              self.button("停用", lambda *_: self.setval("panel-power", "N"))]
+        self.row(*self.panel_buttons)
         self.card("屏幕亮度")
         self.light = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 100, 1)
         self.light.set_value(int(read(LIGHT/"brightness","1"))*100/max(1,int(read(LIGHT/"max_brightness","1"))))
@@ -639,6 +661,11 @@ class Panel(Gtk.Application):
         return b
 
     def refresh(self):
+        power = read(PANEL_POWER)
+        ready = panel_ready()
+        self.panel_status.set_text({"Y": "已启用", "N": "已停用"}.get(power, "内核不支持"))
+        for button, value in zip(self.panel_buttons, ("Y", "N")):
+            button.set_sensitive(ready and power != value)
         self.wcn_status.set_text("已启用" if WCN_LINK.is_symlink() else "已停用")
         last = read(SLEEP_RESULT, "本次启动暂无休眠记录")
         offline = read(SLEEP_STATE.parent/"offline")
