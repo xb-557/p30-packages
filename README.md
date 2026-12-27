@@ -185,7 +185,7 @@ Fully exit the browser and reopen it from the desktop. Terminal launches
 do not use desktop entries. User overrides take precedence over package
 updates. Remove only the files created above to return to packaged entries.
 
-## Camera 1-6 and Control Center 1-6
+## Camera 1-6 and Control Center 1-7
 
 - The optional 提暗部 toggle lifts shadows in preview, JPEG and MP4. It starts off. The curve preserves black and highlights and does not change sensor exposure.
 - The GPU panel shows 休眠 when runtime suspended, even if devfreq retains a clock reading.
@@ -195,3 +195,11 @@ updates. Remove only the files created above to return to packaged entries.
 ### P30 wireless suspend limitation
 
 Keep the board default of `enabled` for `/sys/devices/platform/wcn/power/wakeup` on kernel 2541b59de. Disabling wakeup here resets the shared Wi-Fi and Bluetooth firmware during suspend. A 24-second RTC test resumed the CPUs but left WLAN commands 11, 5 and 25 and Bluetooth HCI 0x2042 timing out. The remote processor still reported running. Restoring the flag alone did not recover communication. Verify network traffic and Bluetooth input after resume even when the kernel suspend counter reports success.
+
+### Optional wireless shutdown during sleep (Control Center 1-7)
+
+Use 电源 → 休眠时关闭无线模块 or run `sudo systemctl enable p30-wcn-sleep.service`. Disable with `sudo systemctl disable p30-wcn-sleep.service`. The package leaves this experimental feature disabled by default. Do not start the service manually. Enabling takes effect at the next sleep.
+
+The hook runs after the input snapshot and checks for an idle WLAN interface, powered Bluetooth, offline GNSS and the expected BTWF firmware. It stops the shared remote processor through remoteproc, removing SIPC channels. On resume it reloads firmware and waits for WLAN and HCI enumeration before HID recovery. NetworkManager handles reconnection. This leaves the WCN wakeup attribute enabled. Bluetooth cannot wake the tablet while the radio is off. Sleeping peripherals can require a key press or mouse movement.
+
+Check `journalctl -b -u p30-wcn-sleep -u p30-hid-resume`. A skipped shutdown preserves the normal sleep path. Confirm actual network traffic and keyboard input separately.

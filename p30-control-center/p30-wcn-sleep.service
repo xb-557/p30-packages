@@ -1,0 +1,22 @@
+[Unit]
+Description=P30 optional BTWF shutdown with SIPC reinitialization
+After=p30-sleep.service
+Before=sleep.target
+StopWhenUnneeded=yes
+ConditionPathExists=/sys/devices/platform/wcn/power/wakeup
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/p30-control-center wcn-sleep pre
+ExecStopPost=/usr/bin/p30-control-center wcn-sleep post
+RuntimeDirectory=p30-wcn
+TimeoutStartSec=15
+TimeoutStopSec=20
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=sleep.target

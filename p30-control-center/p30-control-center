@@ -242,10 +242,60 @@ def gpu_busy():
             print(min(100, round(100 * max(totals.values()) / elapsed)))
 
 
+WCN_UNIT = "p30-wcn-sleep.service"
+WCN_LINK = Path("/etc/systemd/system/sleep.target.wants") / WCN_UNIT
+
+
+def wcn_sleep(pre):
+    # Use the remoteproc lifecycle so SIPC channels are recreated with firmware.
+    import time
+    marker = Path("/run/p30-wcn/restart")
+    radios = {read(p/"name"): p for p in Path("/sys/class/remoteproc").glob("remoteproc*")}
+    radio = radios.get("btwf")
+    if not radio or read(radio/"firmware") != "sprd/wcnmodem.bin":
+        if marker.exists():
+            raise RuntimeError("BTWF unavailable")
+        return
+    state = radio/"state"
+    if pre:
+        if (read(state) != "running" or "gnss" not in radios
+                or read(radios["gnss"]/"state") != "offline"
+                or read(Path("/sys/devices/platform/wcn/power/wakeup")) != "enabled"
+                or not Path("/usr/lib/firmware/sprd/wcnmodem.bin").is_file()
+                or read(Path("/sys/class/net/wlan0/operstate")) not in ("down", "dormant")):
+            print("Skipping radio shutdown: active link or prerequisites missing")
+            return
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+        powered = bus.call_sync("org.bluez", "/org/bluez/hci0",
+            "org.freedesktop.DBus.Properties", "Get",
+            GLib.Variant("(ss)", ("org.bluez.Adapter1", "Powered")), None,
+            Gio.DBusCallFlags.NO_AUTO_START, 1500, None).unpack()[0]
+        if not powered:
+            return
+        marker.touch()
+        state.write_text("stop\n")
+        print("BTWF:", read(state))
+    elif marker.exists():
+        if read(state) == "offline":
+            state.write_text("start\n")
+        for _ in range(80):
+            if (read(state) == "running" and Path("/sys/class/net/wlan0").exists()
+                    and Path("/sys/class/bluetooth/hci0").exists()):
+                marker.unlink()
+                print("BTWF endpoints restored")
+                return
+            time.sleep(.1)
+        raise RuntimeError("BTWF endpoints not restored")
+
+
 def privileged(action, value):
     if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
         raise SystemExit("设备或权限不匹配")
-    if action == "gpu-load" and value == "sample":
+    if action == "wcn-policy" and value in ("enable", "disable"):
+        sp.run(["systemctl", value, WCN_UNIT], check=True)
+    elif action == "wcn-sleep" and value in ("pre", "post"):
+        wcn_sleep(value == "pre")
+    elif action == "gpu-load" and value == "sample":
         gpu_busy()
     elif action == "gpu" and value == "restore":
         if GPU_STATE.is_file():
@@ -356,6 +406,11 @@ class Panel(Gtk.Application):
         for item in (self.low, self.high):
             item.connect("value-changed", self.describe)
         self.describe()
+        self.card("休眠时关闭无线模块")
+        self.wcn_status = self.label("", "dim-label")
+        self.label("实验功能，休眠时断开 Wi-Fi 和蓝牙，唤醒后重新连接。蓝牙键鼠无法唤醒平板。", "dim-label")
+        self.row(self.button("启用", lambda *_: self.setval("wcn-policy", "enable")),
+                 self.button("停用", lambda *_: self.setval("wcn-policy", "disable")))
         self.card("温度保护")
         self.label(f"电池达到 {cfg.get('MAX_TEMP_C', 42)} °C 时暂停充电，降至 "
                    f"{cfg.get('RESUME_TEMP_C', 38)} °C 后恢复所选策略。", "dim-label")
@@ -558,6 +613,7 @@ class Panel(Gtk.Application):
         return b
 
     def refresh(self):
+        self.wcn_status.set_text("已启用" if WCN_LINK.is_symlink() else "已停用")
         last = read(SLEEP_RESULT, "本次启动暂无休眠记录")
         offline = read(SLEEP_STATE.parent/"offline")
         self.last_sleep.set_text(last + ("\n" + offline if offline and "mAh" not in last else ""))
