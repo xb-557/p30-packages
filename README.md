@@ -9,10 +9,10 @@ Arch Linux ARM userspace packages for the Teclast P30 (P5Y6, UMS9230), intended 
 | [p30-device-support](p30-device-support/) | Board-level services, audio, networking, charging, suspend | Install script configures the system and enables services. For P5Y6 only; review the install script and back up system configuration first |
 | [p30-boot-android](p30-boot-android/) | Switch from Linux slot B back to Android slot A | Run `sudo p30-boot-android --dry-run` first. Confirming reboot writes the boot control record to misc |
 | [p30-libcamera](p30-libcamera/) | Front/rear camera orientation and preview size | Limits PipeWire output to 960×540 by default, affecting photo capture and video calls |
-| [p30-snapshot](p30-snapshot/) | Snapshot 1-3 GL rendering with an app-local EGL configuration override (1-2 uses Cairo) | Takes effect when launched from the desktop or D-Bus; running snapshot directly will not apply them |
+| [p30-snapshot](p30-snapshot/) | Snapshot 1-4 GL rendering without GST_DEBUG with an app-local EGL configuration override (1-2 uses Cairo) | Takes effect when launched from the desktop or D-Bus; running snapshot directly will not apply them |
 | [p30-control-center](p30-control-center/) | Charging, brightness, CPU, camera, switch to Android | Privileged operations rely on existing sudo permissions. Switching camera mode restarts WirePlumber |
 | [p30-denial-profile](p30-denial-profile/) | Denial desktop, scheduling, proxy and power-key policy | Depends on the Denial package |
-| [p30-mesa](p30-mesa/) | Experimental PanVK graphics stack | Replaces Mesa and other system components; optional. Prepare rollback packages first |
+| [p30-mesa](p30-mesa/) | Experimental PanVK with opt-in JM timelines | Replaces Mesa and other system components; optional. Prepare rollback packages first |
 | [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview, JPEG and H.264 MP4 with optional AAC | 960×540, front and rear, live frame counter |
 | [p30-vsp-encode](p30-vsp-encode/) | NV12 to Annex B H.264 | Needs the locally prepared AVC encoder |
 | [p30-chrome-vsp](p30-chrome-vsp/) | NV12 GBM allocation fallback for Chrome | H.264 Baseline CBR, requires libva-sprd-vsp 0.1.0-2 |

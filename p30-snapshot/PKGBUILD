@@ -1,6 +1,6 @@
 pkgname=p30-snapshot
 pkgver=1
-pkgrel=3
+pkgrel=4
 pkgdesc='Snapshot camera rendering overrides for the Teclast P30'
 arch=(aarch64)
 license=('GPL-2.0-only')
@@ -19,7 +19,7 @@ package() {
 
     local app=org.gnome.Snapshot
     local share="$pkgdir/usr/local/share"
-    local launch='/usr/bin/env LD_PRELOAD=/usr/lib/p30-snapshot/egl-config.so GSK_RENDERER=gl GDK_DISABLE=vulkan,offload EGL_PLATFORM=wayland GST_DEBUG=gtk4paintablesink:5 GST_DEBUG_FILE=/dev/null /usr/bin/snapshot'
+    local launch='/usr/bin/env LD_PRELOAD=/usr/lib/p30-snapshot/egl-config.so GSK_RENDERER=gl GDK_DISABLE=vulkan,offload EGL_PLATFORM=wayland /usr/bin/snapshot'
     # Preserve upstream translations and app ID. Scope the workaround to Snapshot.
     install -d "$share/applications" "$share/dbus-1/services"
     sed -e "s|^Exec=snapshot$|Exec=$launch|" -e 's/^DBusActivatable=true/DBusActivatable=false/' \

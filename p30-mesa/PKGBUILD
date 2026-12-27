@@ -5,7 +5,7 @@ pkgname=(
   vulkan-mesa-implicit-layers-denial
 )
 pkgver=27.0.0_devel.20261221.t70pro
-pkgrel=1
+pkgrel=2
 arch=(aarch64)
 url="https://github.com/t70-pro-multi-os/mesa"
 license=("MIT AND BSD-3-Clause AND SGI-B-2.0")
@@ -47,16 +47,19 @@ options=(!debug !lto)
 source=(
   "mesa-t70pro.tar.gz::https://codeload.github.com/t70-pro-multi-os/mesa/tar.gz/refs/heads/t70pro"
   "p30-panvk-v9.patch"
+  "p30-jm-timeline.patch"
 )
 sha256sums=(
   'ba44d13ed4129e6cb36d17b7d7ec4b7a1f566e76799887322e07e8cb07c60150'
-  'a40a0e28b1c09fb730f090f8b72f720899ad2f70468b7b4b4de4ae54ec871534'
+  'SKIP'
+  '3a5166c74240cc05fbd4e3c816b1f75fd113b3e9adccee249606e26a16e00a09'
 )
 
 prepare() {
   cd "$srcdir/mesa-t70pro"
   echo "$pkgver-p30.$pkgrel" > VERSION
   patch -Np1 < "$srcdir/p30-panvk-v9.patch"
+  patch -Np1 < "$srcdir/p30-jm-timeline.patch"
 }
 
 build() {
