@@ -185,7 +185,7 @@ Fully exit the browser and reopen it from the desktop. Terminal launches
 do not use desktop entries. User overrides take precedence over package
 updates. Remove only the files created above to return to packaged entries.
 
-## Camera 1-6 and Control Center 1-7
+## Camera 1-6 and Control Center 1-8
 
 - The optional 提暗部 toggle lifts shadows in preview, JPEG and MP4. It starts off. The curve preserves black and highlights and does not change sensor exposure.
 - The GPU panel shows 休眠 when runtime suspended, even if devfreq retains a clock reading.
@@ -205,3 +205,9 @@ The hook runs after the input snapshot and checks for an idle WLAN interface, po
 Check `journalctl -b -u p30-wcn-sleep -u p30-hid-resume`. A skipped shutdown preserves the normal sleep path. Confirm actual network traffic and keyboard input separately.
 
 In one battery-only RTC test per mode, the default measured 69.7 mA over 364 seconds and wireless shutdown measured 76.9 mA over 363 seconds. These short estimates include transition costs and were taken on different boots. No savings have been demonstrated. Keep the default for daily use. In the shutdown test the WLAN interface associated but the gateway did not respond until the existing client profile was reactivated. Both HID devices missed the background recovery window and were connected after a later retry. Verify traffic and input before relying on this mode.
+
+### Accelerometer during suspend (Control Center 1-8)
+
+The sleep service pauses the active sprd-shub-accel IIO buffer and restores it on service teardown. It leaves an already disabled buffer alone. The wireless shutdown option remains independent. On the P30, a 25 Hz feed coincided with 598 CPU0 s2idle entries over 24.1 seconds. With this package, CPU0 through CPU6 each entered once in 23.8 seconds and the orientation reading returned after resume. These counters measure CPU idle entries, not full system resumes or energy consumption.
+
+Battery-only retest with wireless shutdown disabled: 364 seconds, one s2idle entry per online core, 7.1 mAh and an estimated 69.9 mA. The earlier 69.7 mA sample did not track accelerometer activity. These samples do not establish a battery saving.

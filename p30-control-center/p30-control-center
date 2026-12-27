@@ -84,6 +84,30 @@ def sleep_summary(before, after):
     return text + f"估计耗电 {used:.1f} mAh · 平均 {used*3600/seconds:.1f} mA"
 
 
+def sleep_accel(pre):
+    # The 25 Hz SHUB feed keeps interrupting CPU0 even after userspace freezes.
+    marker = SLEEP_STATE.parent / "paused-accel"
+    for dev in Path("/sys/bus/iio/devices").glob("iio:device*"):
+        if read(dev/"name") != "sprd-shub-accel":
+            continue
+        enable = dev/"buffer/enable"
+        try:
+            if pre:
+                if read(enable) != "1":
+                    return
+                marker.write_text(dev.name)
+                enable.write_text("0\n")
+                print("Paused SHUB accelerometer", flush=True)
+            elif read(marker) == dev.name:
+                if read(enable) != "1":
+                    enable.write_text("1\n")
+                marker.unlink()
+                print("Restored SHUB accelerometer", flush=True)
+        except OSError as error:
+            print("SHUB buffer:", error, flush=True)
+        return
+
+
 def sleep_event(pre):
     import json, time
     if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
@@ -99,7 +123,9 @@ def sleep_event(pre):
         with SLEEP_STATE.open("x") as f:
             os.fchmod(f.fileno(), 0o600)
             json.dump(dict(sleep_sample(), targets=targets), f)
+        sleep_accel(True)
         return
+    sleep_accel(False)
     if not SLEEP_STATE.exists():
         return
     before = json.loads(SLEEP_STATE.read_text())

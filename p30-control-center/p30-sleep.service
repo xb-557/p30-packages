@@ -1,5 +1,5 @@
 [Unit]
-Description=P30 sleep accounting and trusted Bluetooth input recovery
+Description=P30 sleep accounting, accelerometer pause and trusted input recovery
 Before=sleep.target
 StopWhenUnneeded=yes
 ConditionPathExists=/sys/class/power_supply/sc27xx-fgu
@@ -8,7 +8,7 @@ ConditionPathExists=/sys/class/power_supply/sc27xx-fgu
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/p30-control-center --before-sleep
-ExecStop=/usr/bin/p30-control-center --after-sleep
+ExecStopPost=/usr/bin/p30-control-center --after-sleep
 TimeoutStartSec=5
 TimeoutStopSec=20
 NoNewPrivileges=yes
