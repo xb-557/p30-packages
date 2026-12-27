@@ -16,7 +16,7 @@ static gboolean front, fresh, saving;
 static gint64 since;
 static unsigned frames;
 
-static GtkWidget *record_button, *microphone, *switch_button, *light, *warmth, *protect;
+static GtkWidget *record_button, *microphone, *switch_button, *light, *warmth, *protect, *shadows;
 static GSubprocess *encoder;
 static gboolean writing, finishing, failed, closing;
 static char *filename;
@@ -37,7 +37,8 @@ static GstSample *adjust(GstSample *src)
 {
     double ev = gtk_range_get_value(GTK_RANGE(light));
     double tint = gtk_range_get_value(GTK_RANGE(warmth));
-    if (ev == 0 && tint == 0)
+    gboolean lift = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(shadows));
+    if (ev == 0 && tint == 0 && !lift)
         return src;
     GstVideoInfo info;
     GstCaps *caps = gst_sample_get_caps(src);
@@ -62,6 +63,16 @@ static GstSample *adjust(GstSample *src)
             lut[c][i] = MIN(255., value + .5);
         }
     }
+    // Apply a shared RGB gain to preserve hue. Leave the noise floor and
+    // highlights alone, with smooth transitions at both ends.
+    unsigned lift_gain[256];
+    if (lift) {
+        for (int i = 0; i < 256; i++) {
+            double t = CLAMP((i - 8.) / 24., 0., 1.);
+            double u = CLAMP((160. - i) / 128., 0., 1.);
+            lift_gain[i] = 256 + (unsigned)(192 * t*t*(3-2*t) * u*u*(3-2*u));
+        }
+    }
     for (int y = 0; y < info.height; y++) {
         guint8 *p = (guint8 *)GST_VIDEO_FRAME_PLANE_DATA(&frame, 0)
                     + y * GST_VIDEO_FRAME_PLANE_STRIDE(&frame, 0);
@@ -69,6 +80,11 @@ static GstSample *adjust(GstSample *src)
             p[0] = lut[0][p[0]];
             p[1] = lut[1][p[1]];
             p[2] = lut[2][p[2]];
+            if (lift) {
+                unsigned g = lift_gain[MAX(MAX(p[0], p[1]), p[2])];
+                for (int c = 0; c < 3; c++)
+                    p[c] = (p[c] * g + 128) >> 8;
+            }
         }
     }
     gst_video_frame_unmap(&frame);
@@ -83,6 +99,7 @@ static void reset_color(GtkButton *button, gpointer data)
     gtk_range_set_value(GTK_RANGE(light), 0);
     gtk_range_set_value(GTK_RANGE(warmth), 0);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(protect), FALSE);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(shadows), FALSE);
 }
 
 static gboolean abort_hung_encoder(gpointer data)
@@ -467,6 +484,9 @@ int main(int argc, char **argv)
     protect = gtk_check_button_new_with_label("保高光");
     gtk_widget_set_tooltip_text(protect, "提亮时保留亮部层次，适用于预览、拍照与录像");
     gtk_box_pack_start(GTK_BOX(colors), protect, FALSE, FALSE, 2);
+    shadows = gtk_check_button_new_with_label("提暗部");
+    gtk_widget_set_tooltip_text(shadows, "仅提亮暗部，保留黑位和高光。预览、拍照和录像均生效");
+    gtk_box_pack_start(GTK_BOX(colors), shadows, FALSE, FALSE, 2);
     GtkWidget *reset = gtk_button_new_with_label("还原");
     gtk_container_add(GTK_CONTAINER(colors), reset);
     g_signal_connect(reset, "clicked", G_CALLBACK(reset_color), NULL);

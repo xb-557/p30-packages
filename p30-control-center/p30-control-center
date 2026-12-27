@@ -40,6 +40,98 @@ GPU_TEMP = next((p / "temp" for p in Path("/sys/class/thermal").glob("thermal_zo
                  if read(p / "type") == "gpu-thermal"), None)
 
 
+SLEEP_STATE = Path("/run/p30-sleep/inputs")
+SLEEP_RESULT = Path("/run/p30-sleep/last")
+CHARGER = Path("/sys/class/power_supply/bq256xx-charger/online")
+
+
+def hid_devices(bus):
+    objects = bus.call_sync("org.bluez", "/", "org.freedesktop.DBus.ObjectManager",
+                            "GetManagedObjects", None, None, Gio.DBusCallFlags.NO_AUTO_START,
+                            1500, None).unpack()[0]
+    result = {}
+    for path, interfaces in objects.items():
+        device = interfaces.get("org.bluez.Device1", {})
+        adapter = objects.get(device.get("Adapter"), {}).get("org.bluez.Adapter1", {})
+        if (adapter.get("Powered") and device.get("Paired") and device.get("Trusted")
+                and not device.get("Blocked") and device.get("Icon") in ("input-keyboard", "input-mouse")
+                and any(u[:8] in ("00001812", "00001124") for u in device.get("UUIDs", []))):
+            result[path] = bool(device.get("Connected"))
+    return result
+
+
+def sleep_sample():
+    import time
+    # CLOCK_BOOTTIME includes suspend while CLOCK_MONOTONIC excludes it.
+    return dict(offset=time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic(),
+                uah=read(POWER/"charge_now"), online=read(CHARGER))
+
+
+def sleep_summary(before, after):
+    seconds = after["offset"] - before["offset"]
+    if seconds < 1:
+        return ""
+    minutes, rest = divmod(round(seconds), 60)
+    duration = f"{minutes} 分 {rest} 秒" if minutes else f"{seconds:.1f} 秒"
+    text = f"上次休眠 {duration} · "
+    if before["online"] != "0" or after["online"] != "0":
+        return text + "电源接入或状态未知，不估算耗电"
+    if not (before["uah"].isdigit() and after["uah"].isdigit()):
+        return text + "电量计数据不足"
+    used = (int(before["uah"]) - int(after["uah"])) / 1000
+    if seconds < 300 or used <= 0:
+        return text + "时间短或电量变化不足"
+    return text + f"估计耗电 {used:.1f} mAh · 平均 {used*3600/seconds:.1f} mA"
+
+
+def sleep_event(pre):
+    import json, time
+    if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
+        raise SystemExit("设备或权限不匹配")
+    if pre:
+        targets = []
+        try:
+            devices = hid_devices(Gio.bus_get_sync(Gio.BusType.SYSTEM))
+            targets = [p for p, connected in devices.items() if connected]
+        except GLib.Error:
+            pass
+        SLEEP_STATE.unlink(missing_ok=True)
+        with SLEEP_STATE.open("x") as f:
+            os.fchmod(f.fileno(), 0o600)
+            json.dump(dict(sleep_sample(), targets=targets), f)
+        return
+    if not SLEEP_STATE.exists():
+        return
+    before = json.loads(SLEEP_STATE.read_text())
+    SLEEP_STATE.unlink()
+    summary = sleep_summary(before, sleep_sample())
+    if not summary:
+        return
+    SLEEP_RESULT.write_text(summary + "\n")
+    pending = set(before["targets"])
+    print(summary, "HID devices:", len(pending), flush=True)
+    for delay in (3, 4):
+        if not pending:
+            break
+        time.sleep(delay)
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            devices = hid_devices(bus)
+        except GLib.Error:
+            continue
+        for path in sorted(pending):
+            if devices.get(path) is not False:
+                pending.discard(path)
+                continue
+            try:
+                bus.call_sync("org.bluez", path, "org.bluez.Device1", "Connect",
+                              None, None, Gio.DBusCallFlags.NO_AUTO_START, 1800, None)
+                pending.discard(path)
+                print("HID reconnected", flush=True)
+            except GLib.Error as error:
+                print("HID reconnect:", Gio.DBusError.get_remote_error(error) or "timeout", flush=True)
+
+
 def frequencies():
     return sorted(set(map(int, read(GPU/"available_frequencies").split())))
 
@@ -215,6 +307,7 @@ class Panel(Gtk.Application):
         self.battery = self.label("", "reading")
         self.electric = self.label("")
         self.active_mode = self.label("", "dim-label")
+        self.last_sleep = self.label("", "dim-label")
         self.card("处理器")
         self.metrics = self.label("")
         self.card("系统")
@@ -333,12 +426,14 @@ class Panel(Gtk.Application):
     def gpu_refresh(self):
         temp = read(GPU_TEMP) if GPU_TEMP else ""
         degrees = f"{int(temp)/1000:.1f} °C" if temp else "温度未知"
-        current = mhz(int(read(GPU/"cur_freq","0")))
-        self.gpu_reading.set_text(f"{current} MHz    {degrees}    负载估计 {self.load_text}")
+        asleep = read(GPU/"device/power/runtime_status") in ("suspended", "suspending")
+        current = "休眠" if asleep else mhz(int(read(GPU/"cur_freq","0"))) + " MHz"
+        load = "空闲" if asleep else "负载估计 " + self.load_text
+        self.gpu_reading.set_text(f"{current}    {degrees}    {load}")
         if self.steps:
             lo, hi = gpu_limits()
             self.gpu_range.set_text(f"当前范围  {mhz(lo)} – {mhz(hi)} MHz")
-        if not self.sampling and self.stack.get_visible_child_name() == "显示与性能":
+        if not asleep and not self.sampling and self.stack.get_visible_child_name() == "显示与性能":
             self.sampling = True
             import threading
             def sample():
@@ -445,6 +540,7 @@ class Panel(Gtk.Application):
         return b
 
     def refresh(self):
+        self.last_sleep.set_text(read(SLEEP_RESULT, "本次启动暂无休眠记录"))
         scx = Path("/sys/kernel/sched_ext")
         state = read(scx/"state")
         scheduler = "系统默认" if state == "disabled" else read(scx/"root/ops", "未知")
@@ -483,7 +579,7 @@ class Panel(Gtk.Application):
             self.governor.set_text("当前调频策略   " + read(CPU/"policy0/scaling_governor"))
             cpu=" / ".join(str(int(read(f,"0"))//1000) for f in sorted(CPU.glob("policy*/scaling_cur_freq")))
             current, degrees = self.gpu_refresh()
-            self.metrics.set_text(f"CPU  {cpu} MHz    GPU  {current} MHz · {degrees}")
+            self.metrics.set_text(f"CPU  {cpu} MHz    GPU  {current} · {degrees}")
         except ValueError:
             self.metrics.set_text("等待传感器数据")
         return True
@@ -527,7 +623,9 @@ class Panel(Gtk.Application):
 
 
 if __name__=="__main__":
-    if len(sys.argv)==3:
+    if sys.argv[1:] in (["--before-sleep"], ["--after-sleep"]):
+        sleep_event(sys.argv[1] == "--before-sleep")
+    elif len(sys.argv)==3:
         privileged(*sys.argv[1:])
     else:
         sys.exit(Panel().run(sys.argv))

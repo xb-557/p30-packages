@@ -1,0 +1,19 @@
+[Unit]
+Description=P30 sleep accounting and trusted Bluetooth input recovery
+Before=sleep.target
+StopWhenUnneeded=yes
+ConditionPathExists=/sys/class/power_supply/sc27xx-fgu
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/p30-control-center --before-sleep
+ExecStop=/usr/bin/p30-control-center --after-sleep
+TimeoutStartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+RuntimeDirectory=p30-sleep
+RuntimeDirectoryPreserve=yes
+RestrictAddressFamilies=AF_UNIX

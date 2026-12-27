@@ -184,3 +184,10 @@ update-desktop-database "$dest"
 Fully exit the browser and reopen it from the desktop. Terminal launches
 do not use desktop entries. User overrides take precedence over package
 updates. Remove only the files created above to return to packaged entries.
+
+## Camera 1-6 and Control Center 1-5
+
+- The optional 提暗部 toggle lifts shadows in preview, JPEG and MP4. It starts off. The curve preserves black and highlights and does not change sensor exposure.
+- The GPU panel shows 休眠 when runtime suspended, even if devfreq retains a clock reading.
+- The sleep.target hook records suspended time and retries previously connected, paired and trusted Bluetooth HID devices twice after resume. Sleeping peripherals may still need a key press or mouse movement.
+- The status page estimates charge loss and average current after at least five minutes with a positive charge drop and USB offline at both samples. Keep USB disconnected throughout for a meaningful reading. The last result is in /run/p30-sleep/last until reboot.
