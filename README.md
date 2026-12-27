@@ -141,7 +141,12 @@ GIO and libproxy can now read the GNOME proxy settings managed by v2rayN.
 This does not set shell proxy variables or route all network traffic.
 Remove the line and sign in again to undo the session change.
 
-p30-control-center 1-2 displays the scheduler and proxy mode. The proxy
+p30-control-center 1-3 uses sidebar navigation and inline mode buttons.
+In 电源, select 区间旁路 to resume charging at or below the lower percentage
+and pause at or above the upper percentage. The limits must differ by at
+least five points. 常驻旁路 only tops up at the emergency threshold. 允许充满
+allows normal charging. All three modes retain thermal protection. Select
+应用充电策略 to save. 状态 displays the scheduler and proxy mode. The proxy
 label reports the configured mode, not network reachability. Install
 p30-camera to enable the fast camera shortcut.
 

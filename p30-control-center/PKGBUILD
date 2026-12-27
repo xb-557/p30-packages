@@ -1,12 +1,12 @@
 pkgname=p30-control-center
 pkgver=1
-pkgrel=2
+pkgrel=3
 pkgdesc='Teclast P30 GTK control center'
 arch=(any)
 license=('GPL-2.0-only')
-depends=(gsettings-desktop-schemas python-gobject gtk4 gtk3 sudo p30-device-support p30-boot-android p30-libcamera snapshot)
+depends=(gsettings-desktop-schemas python-gobject adwaita-icon-theme gtk4 gtk3 sudo p30-device-support p30-boot-android p30-libcamera snapshot)
 source=(p30-control-center p30-control-center.desktop)
-sha256sums=('eea62db048acce53f69600ac89b37aa9fae6dda4eb700c5dc85b215f99d54933' 'c33a5c9ed22fc2505d4acf764b73344d3bb8f734fc7a2ce009f8e0a975a04993')
+sha256sums=('8489a1f880c0929363438c38ce44c1b00465ff4dafd17b41e315543a13dc4442' 'c33a5c9ed22fc2505d4acf764b73344d3bb8f734fc7a2ce009f8e0a975a04993')
 package() {
     install -Dm755 p30-control-center "$pkgdir/usr/bin/p30-control-center"
     install -Dm644 p30-control-center.desktop "$pkgdir/usr/share/applications/p30-control-center.desktop"

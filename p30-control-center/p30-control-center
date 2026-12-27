@@ -14,6 +14,8 @@ GPU = Path("/sys/class/devfreq/23100000.gpu")
 CPU = Path("/sys/devices/system/cpu/cpufreq")
 LIGHT = Path("/sys/class/backlight/backlight")
 MODES = ["conservation", "bypass", "full"]
+MODE_NAMES = ["区间旁路", "常驻旁路", "允许充满"]
+STATE = Path("/run/p30-battery-care.state")
 GOVS = ["schedutil", "ondemand", "performance"]
 
 
@@ -22,6 +24,15 @@ def read(path, default=""):
         return path.read_text().strip()
     except OSError:
         return default
+
+
+def settings(path):
+    pairs = {}
+    for line in read(path).splitlines():
+        key, sep, value = line.partition("=")
+        if sep and not key.strip().startswith("#"):
+            pairs[key.strip()] = value.strip()
+    return pairs
 
 
 def privileged(action, value):
@@ -52,51 +63,190 @@ class Panel(Gtk.Application):
             self.get_active_window().present()
             return
         win = Gtk.ApplicationWindow(application=self, title="P30 控制中心")
-        win.set_default_size(520, 680)
-        scroll = Gtk.ScrolledWindow()
-        win.set_child(scroll)
-        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        for side in ("top", "bottom", "start", "end"):
-            getattr(self.box, "set_margin_"+side)(20)
-        scroll.set_child(self.box)
-        self.label("Teclast P30", "title-1")
-        self.label("Arch Linux ARM   ·   "+platform.release(), "dim-label")
-        self.battery = self.label("", "title-3")
-        self.metrics = self.label("")
-        self.policy = self.label("", "dim-label")
+        win.set_default_size(840, 580)
+        icons = Gtk.IconTheme.get_for_display(win.get_display())
+        if not icons.has_icon("computer-symbolic"):
+            win.get_settings().set_property("gtk-icon-theme-name", "Adwaita")
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+            .rail { background: alpha(currentColor, .045); padding: 16px 10px; }
+            .rail button { padding: 11px 14px; border-radius: 9px; }
+            .rail button:checked { background: alpha(#3984dc, .24); }
+            .card { background: alpha(currentColor, .045); border-radius: 12px;
+                    padding: 16px; border: 1px solid alpha(currentColor, .09); }
+            .page-title { font-size: 22px; font-weight: bold; }
+            .reading { font-size: 18px; font-weight: bold; }
+            .heading { font-weight: bold; }
+            .dim-label { opacity: .78; }
+            .choice button { min-height: 34px; padding: 4px 8px; }
+            .choice button:checked { background: #235faf; color: white; }
+            spinbutton button { min-width: 28px; min-height: 32px; }
+        """)
+        Gtk.StyleContext.add_provider_for_display(
+            win.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        root = Gtk.Box()
+        win.set_child(root)
+        self.nav = []
+        self.rail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        self.rail.add_css_class("rail")
+        self.rail.set_size_request(144, -1)
+        root.append(self.rail)
+        root.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        self.box = self.rail
+        title = self.label("Teclast P30", "heading")
+        title.set_margin_start(12)
+        title.set_margin_bottom(16)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        root.append(right)
+        self.stack = Gtk.Stack(hexpand=True, vexpand=True)
+        right.append(self.stack)
+        self.msg = Gtk.Label(xalign=0, wrap=True)
+        self.msg.set_margin_start(22)
+        self.msg.set_margin_bottom(10)
+        right.append(self.msg)
         self.proxy = Gio.Settings.new("org.gnome.system.proxy")
-        self.label("充电管理", "heading")
-        cfg = dict(s.split("=",1) for s in read(CONFIG).splitlines() if "=" in s and not s.startswith("#"))
-        self.mode = Gtk.DropDown.new_from_strings(["电量区间保护", "常驻旁路", "允许充满"])
-        self.mode.set_selected(MODES.index(cfg.get("MODE","conservation")))
-        self.box.append(self.mode)
-        self.low = Gtk.SpinButton.new_with_range(25,95,1)
-        self.high = Gtk.SpinButton.new_with_range(30,100,1)
-        self.low.set_value(int(cfg.get("START_PCT",60)))
-        self.high.set_value(int(cfg.get("STOP_PCT",85)))
-        self.row(Gtk.Label(label="恢复 %"),self.low,Gtk.Label(label="暂停 %"),self.high)
-        self.row(self.button("应用充电策略", self.power))
-        self.label("显示与性能", "heading")
-        self.light = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,5,100,1)
+
+        self.page("状态", "computer-symbolic")
+        self.card("电池")
+        self.battery = self.label("", "reading")
+        self.electric = self.label("")
+        self.active_mode = self.label("", "dim-label")
+        self.card("处理器")
+        self.metrics = self.label("")
+        self.card("系统")
+        self.label("Arch Linux ARM  ·  " + platform.release())
+        self.policy = self.label("", "dim-label")
+
+        self.page("电源", "battery-symbolic")
+        cfg = settings(CONFIG)
+        self.card("充电管理")
+        self.power_state = self.label("", "reading")
+        self.applied = self.label("", "dim-label")
+        self.mode = self.choices(MODE_NAMES, MODES.index(cfg.get("MODE", "conservation")))
+        self.hint = self.label("", "dim-label")
+        self.low = Gtk.SpinButton.new_with_range(10, 90, 1)
+        self.high = Gtk.SpinButton.new_with_range(15, 98, 1)
+        for spin in (self.low, self.high):
+            spin.set_width_chars(3)
+        self.low.set_value(int(cfg.get("START_PCT", 60)))
+        self.high.set_value(int(cfg.get("STOP_PCT", 80)))
+        self.thresholds = self.row(Gtk.Label(label="恢复 %"), self.low,
+                                   Gtk.Label(label="暂停 %"), self.high)
+        self.apply_power = self.button("应用充电策略", self.power)
+        self.apply_power.add_css_class("suggested-action")
+        self.box.append(self.apply_power)
+        self.emergency = int(cfg.get("EMERGENCY_PCT", 20))
+        for item in self.mode:
+            item.connect("toggled", self.describe)
+        for item in (self.low, self.high):
+            item.connect("value-changed", self.describe)
+        self.describe()
+        self.card("温度保护")
+        self.label(f"电池达到 {cfg.get('MAX_TEMP_C', 42)} °C 时暂停充电，降至 "
+                   f"{cfg.get('RESUME_TEMP_C', 38)} °C 后恢复所选策略。", "dim-label")
+
+        self.page("显示与性能", "video-display-symbolic")
+        self.card("屏幕亮度")
+        self.light = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 100, 1)
         self.light.set_value(int(read(LIGHT/"brightness","1"))*100/max(1,int(read(LIGHT/"max_brightness","1"))))
         self.light.set_draw_value(True)
-        self.row(self.light, self.button("设置亮度",lambda *_:self.setval("light",str(round(self.light.get_value())))))
-        self.gov = Gtk.DropDown.new_from_strings(["均衡 · schedutil","按需 · ondemand","性能 · performance"])
-        active=read(CPU/"policy0/scaling_governor")
-        self.gov.set_selected(GOVS.index(active) if active in GOVS else 0)
-        self.row(self.gov,self.button("应用 CPU 策略",lambda *_:self.setval("cpu",GOVS[self.gov.get_selected()])))
-        self.label("相机预览", "heading")
+        self.row(self.light, self.button("设置亮度", lambda *_: self.setval("light", str(round(self.light.get_value())))))
+        self.card("CPU 调频")
+        active = read(CPU/"policy0/scaling_governor")
+        self.gov = self.choices(["均衡", "按需", "性能"], GOVS.index(active) if active in GOVS else 0)
+        self.governor = self.label("", "dim-label")
+        self.box.append(self.button("应用 CPU 策略", lambda *_: self.setval("cpu", GOVS[self.selected(self.gov)])))
+
+        self.page("相机", "camera-photo-symbolic")
+        self.card("预览分辨率")
         self.label("关闭相机后切换。会重启 WirePlumber，短暂中断音视频。流畅模式也限制其他应用的相机分辨率。","dim-label")
         self.row(self.button("流畅预览",lambda *_:self.camera(True)),self.button("全分辨率",lambda *_:self.camera(False)))
+        self.card("打开相机")
         if Path("/usr/bin/p30-camera").is_file():
-            self.row(self.button("打开流畅相机",lambda *_:sp.Popen(["/usr/bin/p30-camera"])))
-        self.row(self.button("Snapshot",lambda *_:sp.Popen(["gtk-launch","org.gnome.Snapshot"])),
-                 self.button("重启到安卓…",lambda *_:sp.Popen(["p30-boot-android","--gui"])))
-        self.msg=self.label("")
+            self.row(self.button("P30 流畅相机",lambda *_:sp.Popen(["/usr/bin/p30-camera"])))
+        self.row(self.button("Snapshot",lambda *_:sp.Popen(["gtk-launch","org.gnome.Snapshot"])))
+
+        self.page("系统启动", "system-reboot-symbolic")
+        self.card("双系统")
+        self.label("当前运行 Linux。切换前请保存工作，下一步需要确认重启。", "dim-label")
+        self.box.append(self.button("重启到安卓…", lambda *_: sp.Popen(["p30-boot-android","--gui"])))
+        self.nav[0].set_active(True)
         self.refresh()
-        tid=GLib.timeout_add_seconds(3,self.refresh)
-        win.connect("close-request",lambda *_: (GLib.source_remove(tid),False)[1])
+        tid = GLib.timeout_add_seconds(3, self.refresh)
+        win.connect("close-request", lambda *_: (GLib.source_remove(tid), False)[1])
         win.present()
+
+    def page(self, title, icon):
+        button = Gtk.ToggleButton()
+        button.add_css_class("flat")
+        line = Gtk.Box(spacing=10)
+        if Gtk.IconTheme.get_for_display(self.rail.get_display()).has_icon(icon):
+            line.append(Gtk.Image.new_from_icon_name(icon))
+        line.append(Gtk.Label(label=title))
+        button.set_child(line)
+        if self.nav:
+            button.set_group(self.nav[0])
+        self.nav.append(button)
+        self.rail.append(button)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.stack.add_named(scroll, title)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(self.body, "set_margin_"+side)(22)
+        scroll.set_child(self.body)
+        self.box = self.body
+        self.label(title, "page-title")
+
+        def select(item):
+            if item.get_active():
+                self.msg.set_text("")
+                self.stack.set_visible_child_name(title)
+        button.connect("toggled", select)
+
+    def card(self, title):
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.box.add_css_class("card")
+        self.body.append(self.box)
+        self.label(title, "heading")
+
+    def choices(self, names, selected):
+        group = Gtk.Box(homogeneous=True)
+        group.add_css_class("linked")
+        group.add_css_class("choice")
+        buttons = []
+        for name in names:
+            button = Gtk.ToggleButton(label=name)
+            if buttons:
+                button.set_group(buttons[0])
+            group.append(button)
+            buttons.append(button)
+        buttons[selected].set_active(True)
+        self.box.append(group)
+        return buttons
+
+    @staticmethod
+    def selected(buttons):
+        return next(i for i, button in enumerate(buttons) if button.get_active())
+
+    def describe(self, item=None):
+        if isinstance(item, Gtk.ToggleButton) and not item.get_active():
+            return
+        self.msg.set_text("")
+        mode = MODES[self.selected(self.mode)]
+        self.thresholds.set_visible(mode == "conservation")
+        a, b = self.low.get_value_as_int(), self.high.get_value_as_int()
+        valid = mode != "conservation" or b - a >= 5
+        self.apply_power.set_sensitive(valid)
+        if not valid:
+            text = "暂停电量至少比恢复电量高 5 个百分点。"
+        elif mode == "conservation":
+            text = f"电量降至 {a}% 时恢复充电，充至 {b}% 时切换旁路。区间内保持原状态。"
+        elif mode == "bypass":
+            text = f"接电后持续旁路，不使用区间设置。仅在电量降至 {self.emergency}% 时补电，达到 {self.emergency+5}% 后再次旁路。"
+        else:
+            text = "允许正常充电至满电，不使用区间设置。"
+        self.hint.set_text(text)
 
     def label(self,text,style=None):
         label=Gtk.Label(label=text,xalign=0,wrap=True)
@@ -110,6 +260,7 @@ class Panel(Gtk.Application):
             i.set_hexpand(True)
             box.append(i)
         self.box.append(box)
+        return box
 
     def button(self,title,fn):
         b=Gtk.Button(label=title)
@@ -129,12 +280,35 @@ class Panel(Gtk.Application):
             v=int(read(POWER/"voltage_now"))/1e6
             t=int(read(POWER/"temp"))/10
             hold="[inhibit-charge]" in read(POWER/"charge_behaviour")
-            state="旁路暂停充电" if hold else read(POWER/"status")
-            self.battery.set_text(f"{read(POWER/'capacity')}%   ·   {state}   ·   {t:.1f} °C")
+            data = settings(STATE)
+            status = read(POWER/"status")
+            if data.get("online") == "0":
+                state = "未接电源"
+            elif hold and data.get("reason", "").startswith("thermal"):
+                state = "温度保护 · 暂停充电"
+            elif hold:
+                state = "旁路供电"
+            else:
+                state = {"Charging": "充电中", "Full": "已充满", "Not charging": "未充电",
+                         "Discharging": "放电中"}.get(status, status)
+            summary = f"{read(POWER/'capacity')}%   ·   {state}   ·   {t:.1f} °C"
+            self.battery.set_text(summary)
+            self.power_state.set_text(summary + f"   ·   {ma:+.0f} mA")
+            self.electric.set_text(f"{v:.2f} V   {ma:+.0f} mA   {ma*v/1000:+.2f} W")
+            cfg = settings(CONFIG)
+            current = cfg.get("MODE", "")
+            name = MODE_NAMES[MODES.index(current)] if current in MODES else "未知"
+            if current == "conservation":
+                name += f"  ·  {cfg.get('START_PCT',60)}% 恢复 / {cfg.get('STOP_PCT',80)}% 暂停"
+            elif current == "bypass":
+                name += f"  ·  仅 {cfg.get('EMERGENCY_PCT',20)}% 应急补电"
+            self.active_mode.set_text(name)
+            self.applied.set_text("当前策略   " + name)
+            self.governor.set_text("当前调频策略   " + read(CPU/"policy0/scaling_governor"))
             cpu=" / ".join(str(int(read(f,"0"))//1000) for f in sorted(CPU.glob("policy*/scaling_cur_freq")))
             gpu=int(read(GPU/"cur_freq","0"))//1000000
             gt=int(read(Path("/sys/class/thermal/thermal_zone7/temp"),"0"))/1000
-            self.metrics.set_text(f"电池  {v:.2f} V   {ma:+.0f} mA   {ma*v/1000:+.2f} W\nCPU  {cpu} MHz    GPU  {gpu} MHz · {gt:.0f} °C")
+            self.metrics.set_text(f"CPU  {cpu} MHz    GPU  {gpu} MHz · {gt:.0f} °C")
         except ValueError:
             self.metrics.set_text("等待传感器数据")
         return True
@@ -153,7 +327,7 @@ class Panel(Gtk.Application):
         self.run_cmd(["sudo","-n","/usr/bin/p30-control-center",action,value])
 
     def power(self,*_):
-        mode=MODES[self.mode.get_selected()]
+        mode=MODES[self.selected(self.mode)]
         args=["sudo","-n","/usr/bin/p30-battery-care",mode]
         if mode=="conservation":
             a,b=self.low.get_value_as_int(),self.high.get_value_as_int()
@@ -161,7 +335,13 @@ class Panel(Gtk.Application):
                 self.msg.set_text("暂停电量至少比恢复电量高 5 个百分点")
                 return
             args+=["--start",str(a),"--stop",str(b)]
-        self.run_cmd(args)
+        if self.run_cmd(args):
+            cfg = settings(CONFIG)
+            if cfg.get("MODE") != mode or (mode == "conservation" and
+                    (cfg.get("START_PCT"), cfg.get("STOP_PCT")) != (str(a), str(b))):
+                self.msg.set_text("策略写入后与选择不一致，请检查配置")
+            else:
+                self.msg.set_text("已保存充电策略，请以当前电池状态为准")
 
     def camera(self,limit):
         path=Path.home()/".config/systemd/user/wireplumber.service.d/95-p30-preview.conf"
