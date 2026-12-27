@@ -1,0 +1,8 @@
+[Unit]
+Description=Restore P30 GPU frequency range
+After=systemd-modules-load.service
+ConditionPathExists=/etc/p30/gpu-range
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/p30-control-center gpu restore

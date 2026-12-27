@@ -1,13 +1,16 @@
 pkgname=p30-control-center
 pkgver=1
-pkgrel=3
+pkgrel=4
 pkgdesc='Teclast P30 GTK control center'
 arch=(any)
 license=('GPL-2.0-only')
 depends=(gsettings-desktop-schemas python-gobject adwaita-icon-theme gtk4 gtk3 sudo p30-device-support p30-boot-android p30-libcamera snapshot)
-source=(p30-control-center p30-control-center.desktop)
-sha256sums=('8489a1f880c0929363438c38ce44c1b00465ff4dafd17b41e315543a13dc4442' 'c33a5c9ed22fc2505d4acf764b73344d3bb8f734fc7a2ce009f8e0a975a04993')
+source=(p30-control-center p30-control-center.desktop p30-gpu-range.service)
+sha256sums=('316e4162e5a9a125324b65c03ae3d57529d418b1d83128205e23b7949803ec6d' 'c33a5c9ed22fc2505d4acf764b73344d3bb8f734fc7a2ce009f8e0a975a04993' '1bc2821d552bfba398d00698f3f4f0c1ee502e03d122efe425ce7a529df87c96')
 package() {
+    install -Dm644 p30-gpu-range.service "$pkgdir/usr/lib/systemd/system/p30-gpu-range.service"
+    install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+    ln -s ../p30-gpu-range.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/"
     install -Dm755 p30-control-center "$pkgdir/usr/bin/p30-control-center"
     install -Dm644 p30-control-center.desktop "$pkgdir/usr/share/applications/p30-control-center.desktop"
 }

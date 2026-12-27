@@ -115,7 +115,7 @@ test checks 12 decoded black/white frames and counts VSP interrupts.
 All four H.264 cases passed on Chrome 159. VP8 and VP9 remain decode-only.
 Arch Linux ARM Chromium 159.0.8154.112 returned unsupported for the same
 CBR test with zero VSP interrupts. The working result applies to Google Chrome
-159.0.8154.112. WebRTC negotiation and individual sites remain untested.
+159.0.8154.112. Local Chrome WebRTC H.264 loopback passed with driver 0.1.0-4 at 360p, 540p and 720p. Individual sites remain untested.
 
 On existing P30 installations with /usr/lib/dri aliases pointing into
 /usr/lib/aarch64-linux-gnu/dri, build the driver package from packaging/arch
@@ -141,7 +141,14 @@ GIO and libproxy can now read the GNOME proxy settings managed by v2rayN.
 This does not set shell proxy variables or route all network traffic.
 Remove the line and sign in again to undo the session change.
 
-p30-control-center 1-3 uses sidebar navigation and inline mode buttons.
+p30-control-center 1-4 adds GPU settings under 显示与性能. The ranges
+in MHz are 384–512 (节能), 384–850 (均衡), 614.4–850 (性能), 850 (极致)
+or a custom pair of supported steps. The kernel governor and thermal
+limits remain active. The load estimate samples the busier Panfrost
+engine using DRM client counters while this page is visible.
+Check 开机恢复此范围 and apply to save the range in /etc/p30/gpu-range.
+Apply 均衡 with the checkbox cleared to restore the default and remove
+the saved setting. The systemd service only runs if this file exists.
 In 电源, select 区间旁路 to resume charging at or below the lower percentage
 and pause at or above the upper percentage. The limits must differ by at
 least five points. 常驻旁路 only tops up at the emergency threshold. 允许充满

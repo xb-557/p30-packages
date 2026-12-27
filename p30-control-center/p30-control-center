@@ -35,10 +35,114 @@ def settings(path):
     return pairs
 
 
+GPU_STATE = Path("/etc/p30/gpu-range")
+GPU_TEMP = next((p / "temp" for p in Path("/sys/class/thermal").glob("thermal_zone*")
+                 if read(p / "type") == "gpu-thermal"), None)
+
+
+def frequencies():
+    return sorted(set(map(int, read(GPU/"available_frequencies").split())))
+
+
+def mhz(hz):
+    return f"{hz/1e6:g}"
+
+
+def gpu_limits():
+    return tuple(int(read(GPU/f)) for f in ("min_freq", "max_freq"))
+
+
+def set_gpu(pair):
+    low, high = pair
+    if low > int(read(GPU/"max_freq")):
+        (GPU/"max_freq").write_text(str(high))
+    (GPU/"min_freq").write_text(str(low))
+    (GPU/"max_freq").write_text(str(high))
+
+
+def apply_gpu(value):
+    import tempfile
+    limits, save = value.rsplit(":", 1)
+    pair = tuple(map(int, limits.split(":")))
+    steps = frequencies()
+    if (len(pair) != 2 or pair[0] > pair[1] or save not in ("0", "1", "boot")
+            or not all(n in steps for n in pair)):
+        raise SystemExit("频率范围无效")
+    if read(GPU/"governor") != "simple_ondemand":
+        raise SystemExit("需要内核动态调频模式")
+    if read(Path("/sys/class/thermal/cooling_device0/cur_state")) != "0":
+        raise SystemExit("温控正在限频，请稍后再试")
+    old = gpu_limits()
+    try:
+        set_gpu(pair)
+        if gpu_limits() != pair:
+            raise OSError("频率回读不符")
+        if save == "1":
+            with tempfile.NamedTemporaryFile(mode="w", dir=GPU_STATE.parent, delete=False) as f:
+                f.write(f"{pair[0]}:{pair[1]}\n")
+                os.fchmod(f.fileno(), 0o644)
+            os.replace(f.name, GPU_STATE)
+        elif save == "0":
+            GPU_STATE.unlink(missing_ok=True)
+    except OSError:
+        set_gpu(old)
+        raise
+
+
+def gpu_busy():
+    import time
+    import fcntl
+    import glob
+    def counters():
+        result = {}
+        for path in glob.iglob("/proc/[0-9]*/fdinfo/[0-9]*"):
+            try:
+                if not os.readlink(path.replace("/fdinfo/", "/fd/")).startswith("/dev/dri/"):
+                    continue
+                lines = Path(path).read_text().splitlines()
+                d = dict(line.split(":", 1) for line in lines if ":" in line)
+                if d.get("drm-driver","").strip() == "panfrost":
+                    for key in ("drm-engine-fragment","drm-engine-vertex-tiler"):
+                        if key in d:
+                            result[d["drm-client-id"], key] = int(d[key].split()[0])
+            except (OSError, ValueError, KeyError):
+                continue
+        return result
+    with open("/run/p30-gpu-sample.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        profile = GPU/"device/profiling"
+        prev = profile.read_text().strip()
+        try:
+            if prev == "0":
+                profile.write_text("1")
+            first = counters()
+            start = time.monotonic_ns()
+            time.sleep(.7)
+            last = counters()
+            elapsed = time.monotonic_ns() - start
+        finally:
+            if prev == "0":
+                profile.write_text("0")
+        if not first or not last:
+            return
+        totals = {}
+        for k in first.keys() & last.keys():
+            totals[k[1]] = totals.get(k[1], 0) + max(0, last[k] - first[k])
+        if totals:
+            print(min(100, round(100 * max(totals.values()) / elapsed)))
+
+
 def privileged(action, value):
     if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
         raise SystemExit("设备或权限不匹配")
-    if action == "light" and 5 <= int(value) <= 100:
+    if action == "gpu-load" and value == "sample":
+        gpu_busy()
+    elif action == "gpu" and value == "restore":
+        if GPU_STATE.is_file():
+            apply_gpu(GPU_STATE.read_text().strip() + ":boot")
+    elif action == "gpu":
+        apply_gpu(value)
+    elif action == "light" and 5 <= int(value) <= 100:
         (LIGHT/"brightness").write_text(str(round(int(read(LIGHT/"max_brightness"))*int(value)/100)))
     elif action == "cpu" and value in GOVS:
         files = list(CPU.glob("policy*/scaling_governor"))
@@ -146,6 +250,7 @@ class Panel(Gtk.Application):
                    f"{cfg.get('RESUME_TEMP_C', 38)} °C 后恢复所选策略。", "dim-label")
 
         self.page("显示与性能", "video-display-symbolic")
+        self.gpu_page()
         self.card("屏幕亮度")
         self.light = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 100, 1)
         self.light.set_value(int(read(LIGHT/"brightness","1"))*100/max(1,int(read(LIGHT/"max_brightness","1"))))
@@ -175,6 +280,77 @@ class Panel(Gtk.Application):
         tid = GLib.timeout_add_seconds(3, self.refresh)
         win.connect("close-request", lambda *_: (GLib.source_remove(tid), False)[1])
         win.present()
+
+    def gpu_page(self):
+        self.card("GPU · Mali-G57")
+        self.gpu_reading = self.label("", "reading")
+        self.gpu_range = self.label("", "dim-label")
+        self.load_text = "采样中"
+        self.sampling = False
+        self.steps = frequencies()
+        if len(self.steps) != 5:
+            self.label("未识别设备频率表，已禁用调节。")
+            return
+        a, b, c, d, e = self.steps
+        self.presets = [(a, b), (a, e), (c, e), (e, e)]
+        pair = gpu_limits()
+        idx = self.presets.index(pair) if pair in self.presets else 4
+        self.gmode = self.choices(["节能","均衡","性能","极致","自定义"], idx)
+        self.glow = self.choices(list(map(mhz, self.steps)), self.steps.index(pair[0]))
+        self.ghigh = self.choices(list(map(mhz, self.steps)), self.steps.index(pair[1]))
+        self.grows = []
+        for title, buttons in (("最低 MHz", self.glow), ("最高 MHz", self.ghigh)):
+            group = buttons[0].get_parent()
+            label = Gtk.Label(label=title, xalign=0)
+            self.box.insert_child_after(label, group.get_prev_sibling())
+            self.grows.extend([label, group])
+        self.gdesc = self.label("", "dim-label")
+        self.persist = Gtk.CheckButton(label="开机恢复此范围")
+        self.persist.set_active(GPU_STATE.is_file())
+        self.box.append(self.persist)
+        self.gapply = self.button("应用 GPU 策略", self.change_gpu)
+        self.box.append(self.gapply)
+        for item in self.gmode + self.glow + self.ghigh:
+            item.connect("toggled", self.gselect)
+        self.gselect()
+
+    def gselect(self, button=None):
+        if button is not None and not button.get_active():
+            return
+        i = self.selected(self.gmode)
+        for row in self.grows:
+            row.set_visible(i == 4)
+        low, high = self.presets[i] if i < 4 else (
+            self.steps[self.selected(self.glow)], self.steps[self.selected(self.ghigh)])
+        self.pending_gpu = f"{low}:{high}"
+        self.gapply.set_sensitive(low <= high)
+        self.gdesc.set_text(f"{mhz(low)} – {mhz(high)} MHz · 保留系统温控。高频会增加功耗和发热。"
+                            if low <= high else "最低频率不能高于最高频率")
+
+    def change_gpu(self, *_):
+        self.setval("gpu", self.pending_gpu + (":1" if self.persist.get_active() else ":0"))
+
+    def gpu_refresh(self):
+        temp = read(GPU_TEMP) if GPU_TEMP else ""
+        degrees = f"{int(temp)/1000:.1f} °C" if temp else "温度未知"
+        current = mhz(int(read(GPU/"cur_freq","0")))
+        self.gpu_reading.set_text(f"{current} MHz    {degrees}    负载估计 {self.load_text}")
+        if self.steps:
+            lo, hi = gpu_limits()
+            self.gpu_range.set_text(f"当前范围  {mhz(lo)} – {mhz(hi)} MHz")
+        if not self.sampling and self.stack.get_visible_child_name() == "显示与性能":
+            self.sampling = True
+            import threading
+            def sample():
+                try:
+                    result = sp.run(["sudo","-n","/usr/bin/p30-control-center","gpu-load","sample"],
+                                    capture_output=True, text=True, timeout=6).stdout.strip()
+                    self.load_text = result + "%" if result.isdigit() else "不可用"
+                except (OSError, sp.TimeoutExpired):
+                    self.load_text = "不可用"
+                self.sampling = False
+            threading.Thread(target=sample,daemon=True).start()
+        return current, degrees
 
     def page(self, title, icon):
         button = Gtk.ToggleButton()
@@ -306,9 +482,8 @@ class Panel(Gtk.Application):
             self.applied.set_text("当前策略   " + name)
             self.governor.set_text("当前调频策略   " + read(CPU/"policy0/scaling_governor"))
             cpu=" / ".join(str(int(read(f,"0"))//1000) for f in sorted(CPU.glob("policy*/scaling_cur_freq")))
-            gpu=int(read(GPU/"cur_freq","0"))//1000000
-            gt=int(read(Path("/sys/class/thermal/thermal_zone7/temp"),"0"))/1000
-            self.metrics.set_text(f"CPU  {cpu} MHz    GPU  {gpu} MHz · {gt:.0f} °C")
+            current, degrees = self.gpu_refresh()
+            self.metrics.set_text(f"CPU  {cpu} MHz    GPU  {current} MHz · {degrees}")
         except ValueError:
             self.metrics.set_text("等待传感器数据")
         return True
