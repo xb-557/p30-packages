@@ -12,7 +12,7 @@ static GtkWidget *view, *status;
 static GstElement *pipeline;
 static GstAppSink *sink;
 static GstSample *sample;
-static gboolean front, fresh;
+static gboolean front, fresh, saving;
 static gint64 since;
 static unsigned frames;
 
@@ -115,7 +115,7 @@ static void completed(GObject *obj, GAsyncResult *res, gpointer data)
     gtk_widget_set_sensitive(record_button, TRUE);
     gtk_widget_set_sensitive(switch_button, TRUE);
     gtk_widget_set_sensitive(microphone, TRUE);
-    if (closing)
+    if (closing && !saving)
         gtk_main_quit();
 }
 
@@ -244,9 +244,10 @@ static void record_click(GtkButton *button, gpointer data)
 
 static gboolean request_close(GtkWidget *window, GdkEvent *event, gpointer data)
 {
-    if (!encoder)
+    if (!encoder && !saving)
         return FALSE;
     closing = TRUE;
+    gtk_widget_set_sensitive(window, FALSE);
     finish_record();
     return TRUE;
 }
@@ -376,12 +377,11 @@ static gboolean draw(GtkWidget *widget, cairo_t *cr, gpointer data)
     return TRUE;
 }
 
-static void save_photo(GtkButton *button, gpointer data)
+static void write_photo(GTask *task, gpointer source, gpointer data, GCancellable *cancel)
 {
-    if (!sample)
-        return;
+    GstSample *snapshot = data;
     GstCaps *rgb = gst_caps_from_string("video/x-raw,format=RGB");
-    GstSample *photo = gst_video_convert_sample(sample, rgb, GST_SECOND, NULL);
+    GstSample *photo = gst_video_convert_sample(snapshot, rgb, GST_SECOND, NULL);
     gst_caps_unref(rgb);
     gboolean ok = FALSE;
     GstVideoInfo info;
@@ -409,9 +409,41 @@ static void save_photo(GtkButton *button, gpointer data)
         gst_video_frame_unmap(&frame);
     }
     g_clear_pointer(&photo, gst_sample_unref);
-    gtk_label_set_text(GTK_LABEL(status), ok ? "照片已保存" : "保存失败");
-    since = g_get_monotonic_time();
-    frames = 0;
+    g_task_return_boolean(task, ok);
+}
+
+static void photo_done(GObject *button, GAsyncResult *result, gpointer data)
+{
+    gboolean ok = g_task_propagate_boolean(G_TASK(result), NULL);
+    saving = FALSE;
+    gtk_widget_set_sensitive(GTK_WIDGET(button), TRUE);
+    if (!closing)
+        message(ok ? "照片已保存" : "保存失败");
+    else if (!encoder)
+        gtk_main_quit();
+}
+
+static void save_photo(GtkButton *button, gpointer data)
+{
+    if (!sample || saving || closing)
+        return;
+    // Copy before returning to PipeWire. The worker must not pin a camera
+    // buffer during conversion, JPEG compression or filesystem operations.
+    GstBuffer *copy = gst_buffer_copy_deep(gst_sample_get_buffer(sample));
+    if (!copy) {
+        message("无法复制照片");
+        return;
+    }
+    GstSample *snapshot = gst_sample_new(copy, gst_sample_get_caps(sample),
+                                         gst_sample_get_segment(sample), NULL);
+    gst_buffer_unref(copy);
+    saving = TRUE;
+    gtk_widget_set_sensitive(GTK_WIDGET(button), FALSE);
+    message("正在保存照片…");
+    GTask *task = g_task_new(button, NULL, photo_done, NULL);
+    g_task_set_task_data(task, snapshot, (GDestroyNotify)gst_sample_unref);
+    g_task_run_in_thread(task, write_photo);
+    g_object_unref(task);
 }
 
 int main(int argc, char **argv)

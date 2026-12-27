@@ -46,7 +46,7 @@ No pacman repository is provided. Source code and recipes are released via Git, 
 Launch **P30 Fast Camera** (P30 流畅相机) or run `p30-camera --front`. The
 960×540 preview samples the newest PipeWire frame on each GTK frame clock tick.
 The counter measures newly drawn frames. Photos use the preview resolution and
-are saved as JPEG in Pictures, falling back to HOME. Version 1-4 records 960×540 H.264 MP4 files in Videos (HOME fallback).
+are saved as JPEG in Pictures, falling back to HOME. Version 1-5 saves JPEG images in the background and waits for pending writes on close. It records 960×540 H.264 MP4 files in Videos (HOME fallback).
 Enable 保高光 to lift shadows without hard clipping when increasing brightness.
 This optional tone curve affects preview, JPEG and video. Reset turns it off.
 Microphone capture is off by default. Enable 收音 before recording to add

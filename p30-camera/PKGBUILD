@@ -1,13 +1,13 @@
 pkgname=p30-camera
 pkgver=1
-pkgrel=4
+pkgrel=5
 pkgdesc='Low latency P30 PipeWire camera preview, JPEG and H.264/AAC recording'
 arch=(aarch64)
 license=('GPL-2.0-only')
 depends=(ffmpeg libva gtk3 gst-plugins-base gst-plugin-pipewire p30-libcamera)
 optdepends=('pipewire-pulse: optional microphone audio' 'libva-sprd-vsp>=0.1.0-2: H.264 recording with prepared AVC runtime')
 source=(preview.c p30-camera.desktop)
-sha256sums=('956c8f3e8760e576effcd63a0a1fe37594b674762312a572f9e267f7bfaba62d' '4041cf037ffe0a77f9fe685b8be103b141ef269e72a1fd2cc881539e2de7daf7')
+sha256sums=('b05ff25afd996761cbfe1dfd014e4eba7014863856c579af05335b9ea1f3831d' '4041cf037ffe0a77f9fe685b8be103b141ef269e72a1fd2cc881539e2de7daf7')
 
 build() {
     cc $CPPFLAGS $CFLAGS -Wall preview.c -o p30-camera $LDFLAGS \
