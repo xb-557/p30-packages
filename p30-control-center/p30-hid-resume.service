@@ -1,0 +1,16 @@
+[Unit]
+Description=P30 resume trusted Bluetooth inputs
+Conflicts=p30-sleep.service
+After=p30-sleep.service
+ConditionPathExists=/run/p30-sleep/resume
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/p30-control-center --resume-inputs
+RuntimeMaxSec=110
+TimeoutStopSec=2
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/p30-sleep
+RestrictAddressFamilies=AF_UNIX

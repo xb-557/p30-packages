@@ -1,13 +1,14 @@
 pkgname=p30-control-center
 pkgver=1
-pkgrel=5
+pkgrel=6
 pkgdesc='Teclast P30 GTK control center'
 arch=(any)
 license=('GPL-2.0-only')
 depends=(gsettings-desktop-schemas python-gobject adwaita-icon-theme gtk4 gtk3 sudo p30-device-support p30-boot-android p30-libcamera snapshot)
-source=(p30-control-center p30-control-center.desktop p30-gpu-range.service p30-sleep.service)
-sha256sums=('1d65738cc5c074088518aa8af7cf0ad70cd2b0bd25c498046034b674522cccc9' 'c33a5c9ed22fc2505d4acf764b73344d3bb8f734fc7a2ce009f8e0a975a04993' '1bc2821d552bfba398d00698f3f4f0c1ee502e03d122efe425ce7a529df87c96' '57e889db34bf0eaf9e666b93d59030d18e878e18c4e647c63b76b42af3d35ab4')
+source=(p30-control-center p30-control-center.desktop p30-gpu-range.service p30-sleep.service p30-hid-resume.service)
+sha256sums=('12339aadecf03487cc6e3e296e6e8d4ca9b677a829e3131a164cff200e489662' 'c33a5c9ed22fc2505d4acf764b73344d3bb8f734fc7a2ce009f8e0a975a04993' '1bc2821d552bfba398d00698f3f4f0c1ee502e03d122efe425ce7a529df87c96' '57e889db34bf0eaf9e666b93d59030d18e878e18c4e647c63b76b42af3d35ab4' '91edd4ba5a13a980175d4cb0fd3b516e2f7be3982af9d7cd154fd889b67baa1f')
 package() {
+    install -Dm644 p30-hid-resume.service "$pkgdir/usr/lib/systemd/system/p30-hid-resume.service"
     install -Dm644 p30-sleep.service "$pkgdir/usr/lib/systemd/system/p30-sleep.service"
     install -d "$pkgdir/usr/lib/systemd/system/sleep.target.wants"
     ln -s ../p30-sleep.service "$pkgdir/usr/lib/systemd/system/sleep.target.wants/"

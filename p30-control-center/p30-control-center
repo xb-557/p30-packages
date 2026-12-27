@@ -105,12 +105,27 @@ def sleep_event(pre):
     before = json.loads(SLEEP_STATE.read_text())
     SLEEP_STATE.unlink()
     summary = sleep_summary(before, sleep_sample())
-    if not summary:
-        return
-    SLEEP_RESULT.write_text(summary + "\n")
-    pending = set(before["targets"])
-    print(summary, "HID devices:", len(pending), flush=True)
-    for delay in (3, 4):
+    if summary:
+        SLEEP_RESULT.write_text(summary + "\n")
+        if "mAh" in summary:
+            (SLEEP_STATE.parent/"offline").write_text(summary.replace("上次休眠", "最近离线") + "\n")
+    print(summary, "HID devices:", len(before["targets"]), flush=True)
+    if before["targets"]:
+        with (SLEEP_STATE.parent/"resume").open("w") as f:
+            os.fchmod(f.fileno(), 0o600)
+            json.dump(before["targets"], f)
+        sp.run(["systemctl", "--no-block", "restart", "p30-hid-resume.service"], check=True)
+
+
+def resume_inputs():
+    import json, time
+    ticket = SLEEP_STATE.parent/"resume"
+    pending = set(json.loads(ticket.read_text()))
+    ticket.unlink()
+    start = time.monotonic()
+    retry = {}
+    # Wait for late advertisements without blocking the desktop or the next sleep.
+    for delay in (3, 5, 8, 12, 15, 15, 15, 15):
         if not pending:
             break
         time.sleep(delay)
@@ -120,16 +135,19 @@ def sleep_event(pre):
         except GLib.Error:
             continue
         for path in sorted(pending):
-            if devices.get(path) is not False:
-                pending.discard(path)
+            if devices.get(path):
+                pending.remove(path)
+                print("HID connected after", round(time.monotonic()-start), "s", flush=True)
                 continue
+            if path not in devices or time.monotonic() < retry.get(path, 0):
+                continue
+            retry[path] = time.monotonic() + 30
             try:
                 bus.call_sync("org.bluez", path, "org.bluez.Device1", "Connect",
                               None, None, Gio.DBusCallFlags.NO_AUTO_START, 1800, None)
-                pending.discard(path)
-                print("HID reconnected", flush=True)
             except GLib.Error as error:
-                print("HID reconnect:", Gio.DBusError.get_remote_error(error) or "timeout", flush=True)
+                print("HID request:", Gio.DBusError.get_remote_error(error) or "pending", flush=True)
+    print("HID still unavailable:", len(pending), flush=True)
 
 
 def frequencies():
@@ -540,7 +558,9 @@ class Panel(Gtk.Application):
         return b
 
     def refresh(self):
-        self.last_sleep.set_text(read(SLEEP_RESULT, "本次启动暂无休眠记录"))
+        last = read(SLEEP_RESULT, "本次启动暂无休眠记录")
+        offline = read(SLEEP_STATE.parent/"offline")
+        self.last_sleep.set_text(last + ("\n" + offline if offline and "mAh" not in last else ""))
         scx = Path("/sys/kernel/sched_ext")
         state = read(scx/"state")
         scheduler = "系统默认" if state == "disabled" else read(scx/"root/ops", "未知")
@@ -625,6 +645,10 @@ class Panel(Gtk.Application):
 if __name__=="__main__":
     if sys.argv[1:] in (["--before-sleep"], ["--after-sleep"]):
         sleep_event(sys.argv[1] == "--before-sleep")
+    elif sys.argv[1:] == ["--resume-inputs"]:
+        if os.geteuid():
+            raise SystemExit(1)
+        resume_inputs()
     elif len(sys.argv)==3:
         privileged(*sys.argv[1:])
     else:
