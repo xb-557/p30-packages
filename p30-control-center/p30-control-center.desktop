@@ -3,5 +3,5 @@ Name=P30 Control Center
 Name[zh_CN]=P30 控制中心
 Type=Application
 Icon=preferences-system
-Exec=/usr/bin/env GSK_RENDERER=cairo /usr/bin/p30-control-center
+Exec=/usr/bin/env LD_PRELOAD=/usr/lib/p30-snapshot/egl-config.so EGL_PLATFORM=wayland GSK_RENDERER=gl GDK_DISABLE=vulkan,offload /usr/bin/p30-control-center
 Categories=Settings;System;

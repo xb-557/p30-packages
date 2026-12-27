@@ -228,3 +228,10 @@ The private p30-libcamera 0.7.2-5 pipeline can process aligned CSI-2 RAW10 crops
 The ISP waits for runtime suspend between sessions. The driver can leave a context stalled after a hardware timeout. If this happens, switch to CPU processing until the next reboot.
 
 To test the ISP without a sensor, stop camera clients and run `g++ -O2 isp-test.cpp -o /tmp/p30-isp-test && /tmp/p30-isp-test` inside p30-libcamera. This checks synthetic color blocks, not real-scene tuning.
+
+### Control Center 1-11 rendering
+
+Install p30-snapshot 1-4 or newer before upgrading. The desktop entry
+uses its EGL configuration helper to request GTK4 GL on Wayland. It does
+not change the desktop-wide renderer. For a diagnostic CPU fallback, exit
+the existing instance and run `GSK_RENDERER=cairo p30-control-center`.
