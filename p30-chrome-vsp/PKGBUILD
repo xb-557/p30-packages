@@ -1,13 +1,13 @@
 pkgname=p30-chrome-vsp
 pkgver=1
-pkgrel=2
+pkgrel=3
 arch=(aarch64)
 pkgdesc='Wayland Chrome NV12 buffers and H.264 hardware encoding for P30'
 license=('MIT')
-depends=(p30-chrome mesa 'libva-sprd-vsp>=0.1.0-2' p30-vsp-vendor)
+depends=(p30-chrome mesa 'libva-sprd-vsp>=0.1.0-3' p30-vsp-vendor)
 makedepends=(desktop-file-utils)
 source=(p30-gbm.c)
-sha256sums=('SKIP')
+sha256sums=('4440b8ccfe3ee9a73ceb5fedef784cd6a46ac968eb7e4fd629a9faa5d66a54cc')
 options=(!debug)
 
 build() {
@@ -18,7 +18,7 @@ package() {
     install -Dm755 p30_gbm.so "$pkgdir/usr/lib/p30/gbm/p30_gbm.so"
     local app=google-chrome.desktop
     local dest="$pkgdir/usr/local/share/applications"
-    local cmd='/usr/bin/env XDG_CURRENT_DESKTOP=Denial:GNOME GBM_BACKENDS_PATH=/usr/lib/p30/gbm GBM_BACKEND=p30 /usr/bin/google-chrome-stable --enable-features=AcceleratedVideoEncoder'
+    local cmd='/usr/bin/env XDG_CURRENT_DESKTOP=Denial:GNOME GBM_BACKENDS_PATH=/usr/lib/p30/gbm GBM_BACKEND=p30 /usr/bin/google-chrome-stable --enable-features=AcceleratedVideoEncoder,ChromeOSHWVBREncoding'
     install -d "$dest"
     sed "s|^Exec=/usr/bin/google-chrome-stable|Exec=$cmd|" "/usr/share/applications/$app" > "$dest/$app"
     grep -q '^Exec=.*AcceleratedVideoEncoder' "$dest/$app"

@@ -16,7 +16,7 @@ static gboolean front, fresh;
 static gint64 since;
 static unsigned frames;
 
-static GtkWidget *record_button, *microphone, *switch_button, *light, *warmth;
+static GtkWidget *record_button, *microphone, *switch_button, *light, *warmth, *protect;
 static GSubprocess *encoder;
 static gboolean writing, finishing, failed, closing;
 static char *filename;
@@ -51,9 +51,17 @@ static GstSample *adjust(GstSample *src)
     }
     guint8 lut[3][256];
     double gain = exp2(ev);
-    for (int c = 0; c < 3; c++)
-        for (int i = 0; i < 256; i++)
-            lut[c][i] = MIN(255., i * gain * (1 + (c - 1) * tint / 100.) + .5);
+    gboolean soft = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(protect));
+    for (int c = 0; c < 3; c++) {
+        double multiplier = gain * (1 + (c - 1) * tint / 100.);
+        for (int i = 0; i < 256; i++) {
+            double value = i * multiplier;
+            // Preserve the black and white endpoints while lifting shadows.
+            if (soft && multiplier > 1.)
+                value /= 1. + (multiplier - 1.) * i / 255.;
+            lut[c][i] = MIN(255., value + .5);
+        }
+    }
     for (int y = 0; y < info.height; y++) {
         guint8 *p = (guint8 *)GST_VIDEO_FRAME_PLANE_DATA(&frame, 0)
                     + y * GST_VIDEO_FRAME_PLANE_STRIDE(&frame, 0);
@@ -74,6 +82,7 @@ static void reset_color(GtkButton *button, gpointer data)
 {
     gtk_range_set_value(GTK_RANGE(light), 0);
     gtk_range_set_value(GTK_RANGE(warmth), 0);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(protect), FALSE);
 }
 
 static gboolean abort_hung_encoder(gpointer data)
@@ -423,6 +432,9 @@ int main(int argc, char **argv)
     gtk_box_pack_start(GTK_BOX(box), colors, FALSE, FALSE, 2);
     light = slider(colors, "亮度", 1.5, 0.1);
     warmth = slider(colors, "冷暖", 30, 1);
+    protect = gtk_check_button_new_with_label("保高光");
+    gtk_widget_set_tooltip_text(protect, "提亮时保留亮部层次，适用于预览、拍照与录像");
+    gtk_box_pack_start(GTK_BOX(colors), protect, FALSE, FALSE, 2);
     GtkWidget *reset = gtk_button_new_with_label("还原");
     gtk_container_add(GTK_CONTAINER(colors), reset);
     g_signal_connect(reset, "clicked", G_CALLBACK(reset_color), NULL);
