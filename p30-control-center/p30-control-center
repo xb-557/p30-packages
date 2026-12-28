@@ -143,6 +143,51 @@ def sleep_event(pre):
         sp.run(["systemctl", "--no-block", "restart", "p30-hid-resume.service"], check=True)
 
 
+HOTSPOT = "P30-Hotspot"
+
+
+def hotspot_compat():
+    # NetworkManager can add PSK-SHA256 even with PMF disabled. Only
+    # reconfigure our own WPA2 AP, never a station or an SAE network.
+    if (os.geteuid() or sys.argv[1:] != ["wlan0", "up"] or
+            os.getenv("CONNECTION_ID") != HOTSPOT):
+        return
+    def wpa(*args):
+        return sp.check_output(["/usr/bin/wpa_cli", "-i", "wlan0", *args],
+                               text=True, timeout=3).strip()
+    status = dict(line.split("=", 1) for line in wpa("status").splitlines() if "=" in line)
+    idx = status.get("id", "")
+    if (status.get("mode") != "AP" or status.get("ssid") != HOTSPOT or
+            not idx.isdecimal() or wpa("get_network", idx, "ieee80211w") != "0" or
+            set(wpa("get_network", idx, "key_mgmt").split()) != {"WPA-PSK", "WPA-PSK-SHA256"}):
+        return
+    if wpa("set_network", idx, "key_mgmt", "WPA-PSK") != "OK":
+        raise SystemExit("AP key management update failed")
+    if wpa("disable_network", idx) == "OK":
+        if wpa("enable_network", idx) != "OK":
+            raise SystemExit("AP restart failed")
+
+
+def change_hotspot(enable):
+    def nm(*args):
+        return sp.check_output(["nmcli", "--wait", "20", *args], text=True,
+                               timeout=25, stderr=sp.PIPE).strip()
+    def active():
+        return nm("-g", "GENERAL.CONNECTION", "device", "show", "wlan0") == HOTSPOT
+    if not enable:
+        if active():
+            nm("connection", "down", "id", HOTSPOT)
+        return
+    if active():
+        return
+    if HOTSPOT not in nm("-g", "NAME", "connection", "show").splitlines():
+        raise ValueError("请先在 NetworkManager 创建 P30-Hotspot 配置")
+    if nm("-g", "802-11-wireless.mode", "connection", "show", "id", HOTSPOT) != "ap":
+        raise ValueError("P30-Hotspot 配置不是热点")
+    nm("radio", "wifi", "on")
+    nm("connection", "up", "id", HOTSPOT, "ifname", "wlan0")
+
+
 def wifi_link():
     import ipaddress, uuid
 
@@ -705,6 +750,12 @@ class Panel(Gtk.Application):
         self.governor = self.label("", "dim-label")
         self.box.append(self.button("应用 CPU 策略", lambda *_: self.setval("cpu", GOVS[self.selected(self.gov)])))
 
+        self.page("网络", "network-wireless-symbolic")
+        self.card("P30-Hotspot")
+        self.label("开启热点会断开当前 Wi-Fi。没有其他上行网络时，只能局域网互联。", "dim-label")
+        self.hotspot_row = self.row(self.button("开启热点", lambda *_: self.hotspot(True)),
+                                    self.button("关闭热点", lambda *_: self.hotspot(False)))
+
         self.page("相机", "camera-photo-symbolic")
         self.card("预览分辨率")
         self.label("关闭相机后切换。会重启 WirePlumber，短暂中断音视频。流畅模式也限制其他应用的相机分辨率。","dim-label")
@@ -883,6 +934,25 @@ class Panel(Gtk.Application):
         self.box.append(box)
         return box
 
+    def hotspot(self, enable):
+        import threading
+        def finish(message):
+            self.hotspot_row.set_sensitive(True)
+            self.msg.set_text(message)
+            return False
+        def worker():
+            try:
+                change_hotspot(enable)
+                message = "热点已开启" if enable else "热点已关闭"
+            except sp.CalledProcessError as exc:
+                message = exc.stderr[-140:] or "热点切换失败"
+            except (OSError, ValueError, sp.TimeoutExpired) as exc:
+                message = str(exc)
+            GLib.idle_add(finish, message)
+        self.hotspot_row.set_sensitive(False)
+        self.msg.set_text("正在切换热点…")
+        threading.Thread(target=worker, daemon=True).start()
+
     def button(self,title,fn):
         b=Gtk.Button(label=title)
         b.set_size_request(-1,42)
@@ -981,7 +1051,9 @@ class Panel(Gtk.Application):
 
 
 if __name__=="__main__":
-    if sys.argv[1:] in (["--before-sleep"], ["--after-sleep"]):
+    if Path(sys.argv[0]).name == "85-p30-hotspot":
+        hotspot_compat()
+    elif sys.argv[1:] in (["--before-sleep"], ["--after-sleep"]):
         sleep_event(sys.argv[1] == "--before-sleep")
     elif sys.argv[1:] == ["--watch-inputs"]:
         watch_inputs()
