@@ -143,6 +143,76 @@ def sleep_event(pre):
         sp.run(["systemctl", "--no-block", "restart", "p30-hid-resume.service"], check=True)
 
 
+def wifi_link():
+    import ipaddress, uuid
+
+    def query(*args):
+        return sp.check_output(args, text=True, timeout=4, env=dict(os.environ, LC_ALL="C")).strip()
+
+    if Path("/sys/class/net/wlan0/device/driver").resolve().name != "sc23xx-wlan-sipc":
+        return None
+    if not any(line.strip() == "type managed" for line in query("iw", "dev", "wlan0", "info").splitlines()):
+        return None
+    def field(name):
+        return query("nmcli", "-g", "GENERAL." + name, "device", "show", "wlan0")
+    if not field("STATE").startswith("100 "):
+        return None
+    profile = str(uuid.UUID(field("CON-UUID")))
+    routes = query("ip", "-4", "route", "show", "default", "dev", "wlan0").splitlines()
+    if len(routes) != 1 or not routes[0].startswith("default via "):
+        return None
+    return profile, str(ipaddress.IPv4Address(routes[0].split()[2]))
+
+
+def gateway_failed(link):
+    # Only exit 1 is no reply. Errors such as a missing capability must do nothing.
+    return sp.run(["arping", "-q", "-I", "wlan0", "-c", "2", "-w", "3", link[1]],
+                  timeout=5).returncode == 1
+
+
+def wifi_events(events, clock):
+    import json
+    previous = None
+    cooldown = 0
+    for line in events:
+        try:
+            now = clock()
+            event = int(json.loads(line)["__MONOTONIC_TIMESTAMP"]) / 1000000
+            if now < cooldown or not 0 <= now - event < 5:
+                continue
+            link = wifi_link()
+            if not link or not gateway_failed(link):
+                previous = None
+                continue
+            if previous and previous[0] == link and 5 <= event - previous[1] <= 45:
+                previous = None
+                if wifi_link() != link:
+                    continue
+                cooldown = clock() + 300
+                print("SC23xx TX stalled twice, reactivating current WLAN profile", flush=True)
+                result = sp.run(["nmcli", "--wait", "25", "connection", "up", "uuid",
+                                 link[0], "ifname", "wlan0"], stdout=sp.DEVNULL, timeout=30)
+                if result.returncode == 0 and wifi_link() == link and not gateway_failed(link):
+                    print("WLAN gateway reachable again", flush=True)
+            else:
+                previous = link, event
+        except (OSError, ValueError, IndexError, KeyError, sp.SubprocessError) as error:
+            previous = None
+            print("WLAN recovery skipped:", type(error).__name__, flush=True)
+
+
+def watch_wifi():
+    import time
+    if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
+        raise SystemExit(1)
+    # Only new kernel messages, never replay old failures after a restart.
+    pattern = r"^sc23xx-wlan-sipc .* wlan0: TX timeout \(q=0 tx_bufs=200 blocked=1 "
+    with sp.Popen(["journalctl", "-k", "-b", "-n", "0", "-f", "--no-pager",
+                   "-o", "json", "--grep", pattern], stdout=sp.PIPE, text=True) as proc:
+        wifi_events(proc.stdout, time.monotonic)
+    raise SystemExit(1)
+
+
 def resume_inputs(boot=False):
     import json, time
     ticket = SLEEP_STATE.parent/"resume"
@@ -772,6 +842,8 @@ class Panel(Gtk.Application):
 if __name__=="__main__":
     if sys.argv[1:] in (["--before-sleep"], ["--after-sleep"]):
         sleep_event(sys.argv[1] == "--before-sleep")
+    elif sys.argv[1:] == ["--watch-wifi"]:
+        watch_wifi()
     elif sys.argv[1:] in (["--resume-inputs"], ["--boot-inputs"]):
         if os.geteuid():
             raise SystemExit(1)

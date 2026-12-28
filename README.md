@@ -235,3 +235,16 @@ Install p30-snapshot 1-4 or newer before upgrading. The desktop entry
 uses its EGL configuration helper to request GTK4 GL on Wayland. It does
 not change the desktop-wide renderer. For a diagnostic CPU fallback, exit
 the existing instance and run `GSK_RENDERER=cairo p30-control-center`.
+
+### SC23xx TX stall recovery (Control Center 1-12)
+
+The system service p30-wifi-recovery follows new kernel TX timeouts on the
+P30. It checks the IPv4 gateway with ARP only for a blocked 200-buffer queue.
+Two failures 5–45 seconds apart on the same active managed WLAN profile and
+gateway trigger one NetworkManager reactivation, followed by a five-minute
+cooldown. This may interrupt existing connections. It skips hotspots,
+disconnected devices and routes without a unique IPv4 gateway. It does not
+restart Bluetooth or the wireless firmware. To opt out, run
+`sudo systemctl mask --now p30-wifi-recovery.service`. To restore, run
+`sudo systemctl unmask p30-wifi-recovery.service` then
+`sudo systemctl start p30-wifi-recovery.service`.

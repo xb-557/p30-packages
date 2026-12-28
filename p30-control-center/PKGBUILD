@@ -1,13 +1,14 @@
 pkgname=p30-control-center
 pkgver=1
-pkgrel=11
+pkgrel=12
 pkgdesc='Teclast P30 GTK control center'
 arch=(any)
 license=('GPL-2.0-only')
-depends=(gsettings-desktop-schemas python-gobject adwaita-icon-theme gtk4 gtk3 sudo p30-device-support p30-boot-android p30-libcamera 'p30-snapshot>=1-4')
-source=(p30-control-center p30-control-center.desktop p30-gpu-range.service p30-sleep.service p30-hid-resume.service p30-wcn-sleep.service p30-hid-boot.service p30-panel-power.service)
-sha256sums=(50ea74427d19bdb36130f7b303d8e31687a4a8a048ada4ec222ad22da88fe1a8 d6be6691db686e2da89dff9350daa30084503870b75a33f6083215425a6ba81e 1bc2821d552bfba398d00698f3f4f0c1ee502e03d122efe425ce7a529df87c96 b7614c871ef184defc7f913f530b8323ef35d5b365f6964332bba7f0dc86ade2 f5f67bfa0bbda8efb4e650f505a883924185419c7591cf7803fc8cda97cf587b f3ee299e5ce8dbcccb2e461ee6318044750cc25fd15feef4a789b04cafdfd6ff 9f1da98f1007a66708e15f8fb3f9df8e998059248bcf987f0564f9b661b5e00a e9715293f4587ec115129a2fc20d921bcb419d17c48af95e6e2afbecd0d7a77c)
+depends=(networkmanager iw iputils iproute2 gsettings-desktop-schemas python-gobject adwaita-icon-theme gtk4 gtk3 sudo p30-device-support p30-boot-android p30-libcamera 'p30-snapshot>=1-4')
+source=(p30-control-center p30-control-center.desktop p30-gpu-range.service p30-sleep.service p30-hid-resume.service p30-wcn-sleep.service p30-hid-boot.service p30-panel-power.service p30-wifi-recovery.service)
+sha256sums=(1e80c2bb34a70a3cdc658a442cd3404817f80ee4e3d39e6543d91ed8f39a1b9f d6be6691db686e2da89dff9350daa30084503870b75a33f6083215425a6ba81e 1bc2821d552bfba398d00698f3f4f0c1ee502e03d122efe425ce7a529df87c96 b7614c871ef184defc7f913f530b8323ef35d5b365f6964332bba7f0dc86ade2 f5f67bfa0bbda8efb4e650f505a883924185419c7591cf7803fc8cda97cf587b f3ee299e5ce8dbcccb2e461ee6318044750cc25fd15feef4a789b04cafdfd6ff 9f1da98f1007a66708e15f8fb3f9df8e998059248bcf987f0564f9b661b5e00a e9715293f4587ec115129a2fc20d921bcb419d17c48af95e6e2afbecd0d7a77c c839054f1b22ce96b4bcedb848e7c246c105d917854a18d95dbcecfa9f1253e5)
 package() {
+    install -Dm644 p30-wifi-recovery.service "$pkgdir/usr/lib/systemd/system/p30-wifi-recovery.service"
     install -Dm644 p30-panel-power.service "$pkgdir/usr/lib/systemd/system/p30-panel-power.service"
     install -Dm644 p30-hid-boot.service "$pkgdir/usr/lib/systemd/system/p30-hid-boot.service"
     install -Dm644 p30-wcn-sleep.service "$pkgdir/usr/lib/systemd/system/p30-wcn-sleep.service"
@@ -17,6 +18,7 @@ package() {
     ln -s ../p30-sleep.service "$pkgdir/usr/lib/systemd/system/sleep.target.wants/"
     install -Dm644 p30-gpu-range.service "$pkgdir/usr/lib/systemd/system/p30-gpu-range.service"
     install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+    ln -s ../p30-wifi-recovery.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/"
     ln -s ../p30-hid-boot.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/"
     ln -s ../p30-gpu-range.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/"
     install -Dm755 p30-control-center "$pkgdir/usr/bin/p30-control-center"
