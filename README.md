@@ -236,13 +236,14 @@ uses its EGL configuration helper to request GTK4 GL on Wayland. It does
 not change the desktop-wide renderer. For a diagnostic CPU fallback, exit
 the existing instance and run `GSK_RENDERER=cairo p30-control-center`.
 
-### SC23xx TX stall recovery (Control Center 1-12)
+### SC23xx TX stall recovery (Control Center 1-14)
 
-The system service p30-wifi-recovery follows new kernel TX timeouts on the
-P30. It checks the IPv4 gateway with ARP only for a blocked 200-buffer queue.
-Two failures 5–45 seconds apart on the same active managed WLAN profile and
-gateway trigger one NetworkManager reactivation, followed by a five-minute
-cooldown. This may interrupt existing connections. It skips hotspots,
+On the P30, p30-wifi-recovery checks the IPv4 gateway after a kernel timeout
+with all 200 TX buffers blocked or three special CMD_TX_DATA errors (-121)
+on the wlan0 radio within two seconds. Both ARP probes must fail on the same
+active managed WLAN profile and gateway. Probes are separated by two seconds.
+The service reactivates the profile once and waits five minutes before
+another attempt. This may interrupt existing connections. It skips hotspots,
 disconnected devices and routes without a unique IPv4 gateway. It does not
 restart Bluetooth or the wireless firmware. To opt out, run
 `sudo systemctl mask --now p30-wifi-recovery.service`. To restore, run

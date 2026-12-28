@@ -170,34 +170,55 @@ def gateway_failed(link):
                   timeout=5).returncode == 1
 
 
+WIFI_ERRORS = (r"^sc23xx-wlan-sipc .* wlan0: TX timeout \(q=0 tx_bufs=200 blocked=1 "
+               r"|^ieee80211 phy[0-9]+: special CMD_TX_DATA failed: -121$")
+
+
 def wifi_events(events, clock):
-    import json
-    previous = None
+    import json, time
+    from collections import deque
+    failures = deque(maxlen=3)
     cooldown = 0
     for line in events:
         try:
+            entry = json.loads(line)
             now = clock()
-            event = int(json.loads(line)["__MONOTONIC_TIMESTAMP"]) / 1000000
-            if now < cooldown or not 0 <= now - event < 5:
+            event = int(entry["__MONOTONIC_TIMESTAMP"]) / 1000000
+            if event < cooldown or not 0 <= now - event < 5:
                 continue
+            msg = entry["MESSAGE"]
+            if msg.startswith("ieee80211 "):
+                phy = read(Path("/sys/class/net/wlan0/phy80211/name"))
+                if not phy or msg != f"ieee80211 {phy}: special CMD_TX_DATA failed: -121":
+                    continue
+                failures.append(event)
+                if len(failures) < 3 or event - failures[0] > 2:
+                    continue
+                reason = "control TX errors"
+            elif msg.startswith("sc23xx-wlan-sipc ") and "wlan0: TX timeout (q=0 tx_bufs=200 blocked=1 " in msg:
+                reason = "full TX queue"
+            else:
+                continue
+            failures.clear()
+            # Avoid feeding failed ARP probes back into the recovery loop.
+            cooldown = now + 15
             link = wifi_link()
             if not link or not gateway_failed(link):
-                previous = None
                 continue
-            if previous and previous[0] == link and 5 <= event - previous[1] <= 45:
-                previous = None
-                if wifi_link() != link:
-                    continue
-                cooldown = clock() + 300
-                print("SC23xx TX stalled twice, reactivating current WLAN profile", flush=True)
-                result = sp.run(["nmcli", "--wait", "25", "connection", "up", "uuid",
-                                 link[0], "ifname", "wlan0"], stdout=sp.DEVNULL, timeout=30)
-                if result.returncode == 0 and wifi_link() == link and not gateway_failed(link):
-                    print("WLAN gateway reachable again", flush=True)
+            time.sleep(2)
+            if (wifi_link() != link or not gateway_failed(link)
+                    or wifi_link() != link or clock() - event > 20):
+                continue
+            cooldown = clock() + 300
+            print("SC23xx", reason, "and two failed gateway probes, reactivating WLAN", flush=True)
+            result = sp.run(["nmcli", "--wait", "25", "connection", "up", "uuid",
+                             link[0], "ifname", "wlan0"], stdout=sp.DEVNULL, timeout=30)
+            if result.returncode == 0 and wifi_link() == link and not gateway_failed(link):
+                print("WLAN gateway reachable again", flush=True)
             else:
-                previous = link, event
+                print("WLAN recovery unconfirmed", flush=True)
         except (OSError, ValueError, IndexError, KeyError, sp.SubprocessError) as error:
-            previous = None
+            failures.clear()
             print("WLAN recovery skipped:", type(error).__name__, flush=True)
 
 
@@ -206,9 +227,8 @@ def watch_wifi():
     if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
         raise SystemExit(1)
     # Only new kernel messages, never replay old failures after a restart.
-    pattern = r"^sc23xx-wlan-sipc .* wlan0: TX timeout \(q=0 tx_bufs=200 blocked=1 "
     with sp.Popen(["journalctl", "-k", "-b", "-n", "0", "-f", "--no-pager",
-                   "-o", "json", "--grep", pattern], stdout=sp.PIPE, text=True) as proc:
+                   "-o", "json", "--grep", WIFI_ERRORS], stdout=sp.PIPE, text=True) as proc:
         wifi_events(proc.stdout, time.monotonic)
     raise SystemExit(1)
 
