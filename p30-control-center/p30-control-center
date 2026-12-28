@@ -174,6 +174,33 @@ WIFI_ERRORS = (r"^sc23xx-wlan-sipc .* wlan0: TX timeout \(q=0 tx_bufs=200 blocke
                r"|^ieee80211 phy[0-9]+: special CMD_TX_DATA failed: -121$")
 
 
+def relax_mouse_link():
+    """One per-connection request after confirmed WLAN failure, never change pairing."""
+    if Path("/etc/p30/disable-mouse-coex").exists():
+        return False
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+        for path, connected in hid_devices(bus).items():
+            if not connected or not path.startswith("/org/bluez/hci0/dev_"):
+                continue
+            props = bus.call_sync("org.bluez", path, "org.freedesktop.DBus.Properties", "GetAll",
+                                  GLib.Variant("(s)", ("org.bluez.Device1",)), None,
+                                  Gio.DBusCallFlags.NO_AUTO_START, 1500, None).unpack()[0]
+            addr = props.get("Address", "")
+            if (props.get("Name") != "inphicMouse" or props.get("Icon") != "input-mouse"
+                    or not props.get("ServicesResolved") or not props.get("Connected")
+                    or not props.get("Paired") or not props.get("Trusted") or props.get("Blocked")
+                    or not any(u.startswith("00001812-") for u in props.get("UUIDs", []))
+                    or path != "/org/bluez/hci0/dev_" + addr.replace(":", "_")):
+                continue
+            result = sp.run(["/usr/lib/p30/mouse-coex", addr], timeout=4)
+            print("P30 mouse interval request status:", result.returncode, flush=True)
+            return result.returncode == 0
+    except (GLib.Error, OSError, sp.SubprocessError) as error:
+        print("P30 mouse interval skipped:", type(error).__name__, flush=True)
+    return False
+
+
 def wifi_events(events, clock):
     import json, time
     from collections import deque
@@ -208,6 +235,16 @@ def wifi_events(events, clock):
             time.sleep(2)
             if (wifi_link() != link or not gateway_failed(link)
                     or wifi_link() != link or clock() - event > 20):
+                continue
+            if reason == "control TX errors" and relax_mouse_link():
+                time.sleep(2)
+                if wifi_link() != link:
+                    continue
+                if not gateway_failed(link):
+                    cooldown = clock() + 60
+                    print("Gateway replied after mouse interval request", flush=True)
+                    continue
+            if wifi_link() != link or clock() - event > 35:
                 continue
             cooldown = clock() + 300
             print("SC23xx", reason, "and two failed gateway probes, reactivating WLAN", flush=True)

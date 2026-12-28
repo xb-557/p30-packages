@@ -236,13 +236,25 @@ uses its EGL configuration helper to request GTK4 GL on Wayland. It does
 not change the desktop-wide renderer. For a diagnostic CPU fallback, exit
 the existing instance and run `GSK_RENDERER=cairo p30-control-center`.
 
-### SC23xx TX stall recovery (Control Center 1-14)
+### SC23xx TX stall recovery (Control Center 1-15)
 
 On the P30, p30-wifi-recovery checks the IPv4 gateway after a kernel timeout
 with all 200 TX buffers blocked or three special CMD_TX_DATA errors (-121)
 on the wlan0 radio within two seconds. Both ARP probes must fail on the same
 active managed WLAN profile and gateway. Probes are separated by two seconds.
-The service reactivates the profile once and waits five minutes before
+For repeated control errors with two failed probes, version 1-15 first
+requests a 15 ms LE interval for a connected, paired, trusted inphicMouse
+on hci0 with resolved HID services. It keeps peripheral latency 44 and the
+2.16 s supervision timeout. If the gateway responds after this request,
+the service skips reactivation and waits 60 seconds before checking again.
+Full TX queue timeouts bypass the mouse adjustment. The request affects
+only the current Bluetooth link and may increase pointer latency.
+Create `/etc/p30/disable-mouse-coex` to skip future requests. Reconnecting
+the mouse restores its negotiated defaults. This experimental recovery
+path requires bluez-libs and the aarch64 package. Automatic triggering on
+a live stalled link remains to be verified.
+
+If recovery is still needed, the service reactivates the profile once and waits five minutes before
 another attempt. This may interrupt existing connections. It skips hotspots,
 disconnected devices and routes without a unique IPv4 gateway. It does not
 restart Bluetooth or the wireless firmware. To opt out, run
