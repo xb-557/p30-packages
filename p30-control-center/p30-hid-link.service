@@ -1,0 +1,13 @@
+[Unit]
+Description=P30 recover trusted Bluetooth input after remote link loss
+After=bluetooth.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/p30-control-center --watch-inputs
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX

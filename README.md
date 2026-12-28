@@ -248,3 +248,15 @@ restart Bluetooth or the wireless firmware. To opt out, run
 `sudo systemctl mask --now p30-wifi-recovery.service`. To restore, run
 `sudo systemctl unmask p30-wifi-recovery.service` then
 `sudo systemctl start p30-wifi-recovery.service`.
+
+### Bluetooth input link recovery (Control Center 1-13)
+
+The p30-hid-link service listens for BlueZ Device1.Disconnected during
+desktop use. Remote disconnects and timeouts schedule up to three attempts
+after 4 seconds and then at 35-second intervals. Each attempt checks that
+the adapter is on and the keyboard or mouse is still paired, trusted,
+unblocked and disconnected. Local disconnects and authentication failures
+do not trigger retries. System sleep clears pending timers. Boot and
+resume recovery remain separate. A sleeping peripheral may need a button
+press to advertise again. Check `journalctl -b -u p30-hid-link`.
+To disable only this feature, use `sudo systemctl mask --now p30-hid-link.service`.

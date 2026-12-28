@@ -213,6 +213,90 @@ def watch_wifi():
     raise SystemExit(1)
 
 
+class InputRecovery:
+    """Bounded retries for peripherals that went away during a desktop session."""
+    def __init__(self, bus):
+        self.bus = bus
+        self.timers = {}
+        self.last = {}
+        self.sleeping = False
+
+    def cancel(self, path):
+        timer = self.timers.pop(path, None)
+        if timer:
+            GLib.source_remove(timer)
+
+    def reset(self):
+        for path in list(self.timers):
+            self.cancel(path)
+
+    def disconnected(self, path, reason):
+        self.cancel(path)
+        if not self.sleeping and reason in ("org.bluez.Reason.Remote", "org.bluez.Reason.Timeout"):
+            self.timers[path] = GLib.timeout_add_seconds(4, self.retry, path, 0)
+
+    def retry(self, path, attempt):
+        import time
+        self.timers.pop(path, None)
+        if self.sleeping:
+            return False
+        try:
+            if hid_devices(self.bus).get(path) is not False:
+                return False
+            now = time.monotonic()
+            if now - self.last.get(path, -60) >= 30:
+                self.last[path] = now
+                print("Idle HID reconnect attempt", attempt + 1, flush=True)
+                self.bus.call_sync("org.bluez", path, "org.bluez.Device1", "Connect",
+                                   None, None, Gio.DBusCallFlags.NO_AUTO_START, 1800, None)
+        except GLib.Error as error:
+            print("Idle HID:", Gio.DBusError.get_remote_error(error) or "pending", flush=True)
+        if attempt < 2:
+            self.timers[path] = GLib.timeout_add_seconds(35, self.retry, path, attempt + 1)
+        return False
+
+    def signal(self, bus, sender, path, interface, name, args, *unused):
+        data = args.unpack()
+        if name == "PrepareForSleep":
+            self.sleeping = data[0]
+            self.reset()
+        elif name == "NameOwnerChanged":
+            self.reset()
+            self.last.clear()
+        elif name == "Disconnected":
+            self.disconnected(path, data[0])
+        elif name == "InterfacesRemoved" and "org.bluez.Device1" in data[1]:
+            self.cancel(data[0])
+            self.last.pop(data[0], None)
+        elif name == "PropertiesChanged":
+            kind, props, invalid = data
+            if kind == "org.bluez.Adapter1" and props.get("Powered") is False:
+                self.reset()
+            elif kind == "org.bluez.Device1" and path in self.timers:
+                if (props.get("Connected") or props.get("Blocked")
+                        or props.get("Trusted") is False or props.get("Paired") is False
+                        or set(invalid).intersection({"Paired", "Trusted", "Blocked"})):
+                    self.cancel(path)
+
+
+def watch_inputs():
+    if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
+        raise SystemExit(1)
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+    recovery = InputRecovery(bus)
+    for sender, interface, name, arg in [
+        ("org.bluez", "org.bluez.Device1", "Disconnected", None),
+        ("org.bluez", "org.freedesktop.DBus.Properties", "PropertiesChanged", "org.bluez.Device1"),
+        ("org.bluez", "org.freedesktop.DBus.Properties", "PropertiesChanged", "org.bluez.Adapter1"),
+        ("org.bluez", "org.freedesktop.DBus.ObjectManager", "InterfacesRemoved", None),
+        ("org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged", "org.bluez"),
+        ("org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep", None),
+    ]:
+        bus.signal_subscribe(sender, interface, name, None, arg, Gio.DBusSignalFlags.NONE,
+                             recovery.signal)
+    GLib.MainLoop().run()
+
+
 def resume_inputs(boot=False):
     import json, time
     ticket = SLEEP_STATE.parent/"resume"
@@ -842,6 +926,8 @@ class Panel(Gtk.Application):
 if __name__=="__main__":
     if sys.argv[1:] in (["--before-sleep"], ["--after-sleep"]):
         sleep_event(sys.argv[1] == "--before-sleep")
+    elif sys.argv[1:] == ["--watch-inputs"]:
+        watch_inputs()
     elif sys.argv[1:] == ["--watch-wifi"]:
         watch_wifi()
     elif sys.argv[1:] in (["--resume-inputs"], ["--boot-inputs"]):
