@@ -1,0 +1,19 @@
+pkgname=p30-gbm
+pkgver=1
+pkgrel=2
+arch=(aarch64)
+pkgdesc='P30 GBM backend for NV12 allocation on Wayland'
+license=('MIT')
+depends=(mesa 'libva-sprd-vsp>=0.1.0-3' p30-vsp-vendor)
+conflicts=('p30-chrome-vsp<1-4')
+source=(p30-gbm.c)
+sha256sums=('4440b8ccfe3ee9a73ceb5fedef784cd6a46ac968eb7e4fd629a9faa5d66a54cc')
+options=(!debug)
+
+build() {
+    cc $CFLAGS $CPPFLAGS -Wall -fPIC -shared p30-gbm.c $LDFLAGS -ldl -pthread -o p30_gbm.so
+}
+
+package() {
+    install -Dm755 p30_gbm.so "$pkgdir/usr/lib/p30/gbm/p30_gbm.so"
+}

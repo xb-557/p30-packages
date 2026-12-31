@@ -15,7 +15,8 @@ Arch Linux ARM userspace packages for the Teclast P30 (P5Y6, UMS9230), intended 
 | [p30-mesa](p30-mesa/) | Experimental PanVK with opt-in JM timelines | Replaces Mesa and other system components; optional. Prepare rollback packages first |
 | [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview, JPEG and H.264 MP4 with optional AAC | 960×540, front and rear, live frame counter |
 | [p30-vsp-encode](p30-vsp-encode/) | NV12 to Annex B H.264 | Needs the locally prepared AVC encoder |
-| [p30-chrome-vsp](p30-chrome-vsp/) | NV12 GBM allocation fallback for Chrome | H.264 Baseline and Main-compatible CBR/VBR, requires libva-sprd-vsp 0.1.0-3 |
+| [p30-gbm](p30-gbm/) | Shared NV12 GBM backend | Works independently of Chrome |
+| [p30-chrome-vsp](p30-chrome-vsp/) | Optional Chrome desktop launcher | Requires p30-chrome and p30-gbm |
 | [p30-chromium](p30-chromium/) | Native ARM64 Chromium with VA-API and P30 GBM | Build candidate only, browser not yet compiled or tested |
 | [p30-chrome](p30-chrome/) | Local packaging recipe for official ARM64 Chrome | Requires separately installed VA-API drivers and proprietary runtime libraries |
 
@@ -98,11 +99,19 @@ ffmpeg -vaapi_device /dev/dri/renderD128 -f lavfi -i testsrc2=s=640x360:r=30 \
 ffprobe -v error -count_frames -show_entries stream=width,height,nb_read_frames sample.h264
 ```
 
-For Chrome 159 ARM64 install p30-chrome-vsp from p30-packages after updating
-libva-sprd-vsp. Exit all Chrome processes and reopen from the desktop. The
-1-3 desktop override selects the P30 GBM backend, AcceleratedVideoEncoder
-and ChromeOSHWVBREncoding
-only for Chrome. Removing p30-chrome-vsp restores the stock desktop entry.
+Install `p30-gbm` from `p30-packages` for the shared NV12 backend. It requires
+Mesa, `libva-sprd-vsp >= 0.1.0-3` and your locally prepared `p30-vsp-vendor`.
+For portable Thorium, set `GBM_BACKENDS_PATH=/usr/lib/p30/gbm GBM_BACKEND=p30`
+in its launcher. Chrome is optional.
+
+When migrating from `p30-chrome-vsp` 1-3 or earlier, first remove that package
+with `sudo pacman -R p30-chrome-vsp` to release the shared library path.
+Build and install `p30-gbm` with `makepkg -si` in its recipe directory.
+Chrome 159 users can then install `p30-chrome-vsp` 1-4 and restart Chrome
+from the desktop. This launcher enables AcceleratedVideoEncoder and
+ChromeOSHWVBREncoding. To remove Chrome while keeping the backend, use
+`sudo pacman -R p30-chrome-vsp p30-chrome` if both packages are installed.
+
 For direct testing from the driver repository use
 
 ```sh
@@ -162,7 +171,7 @@ p30-camera to enable the fast camera shortcut.
 On Denial, Chromium 159 can connect directly even when v2rayN has set
 `org.gnome.system.proxy` to manual. Setting `XDG_CURRENT_DESKTOP=Denial:GNOME`
 for the browser lets it read those settings without a fixed proxy address.
-The P30 Chromium build recipe and p30-chrome-vsp 1-2 include this in their
+The P30 Chromium build recipe and p30-chrome-vsp 1-4 include this in their
 desktop entries. For stock Arch Chromium or an existing Chrome installation,
 run the following as the desktop user. It preserves the P30 Chrome GPU flags
 and skips existing user overrides.

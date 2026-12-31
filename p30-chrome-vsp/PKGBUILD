@@ -1,21 +1,12 @@
 pkgname=p30-chrome-vsp
 pkgver=1
-pkgrel=3
+pkgrel=4
 arch=(aarch64)
-pkgdesc='Wayland Chrome NV12 buffers and H.264 hardware encoding for P30'
+pkgdesc='Chrome desktop launcher with the P30 GBM backend and H.264 encoding'
 license=('MIT')
-depends=(p30-chrome mesa 'libva-sprd-vsp>=0.1.0-3' p30-vsp-vendor)
-makedepends=(desktop-file-utils)
-source=(p30-gbm.c)
-sha256sums=('4440b8ccfe3ee9a73ceb5fedef784cd6a46ac968eb7e4fd629a9faa5d66a54cc')
-options=(!debug)
-
-build() {
-    cc $CFLAGS $CPPFLAGS -Wall -fPIC -shared p30-gbm.c $LDFLAGS -ldl -pthread -o p30_gbm.so
-}
+depends=(p30-chrome p30-gbm)
 
 package() {
-    install -Dm755 p30_gbm.so "$pkgdir/usr/lib/p30/gbm/p30_gbm.so"
     local app=google-chrome.desktop
     local dest="$pkgdir/usr/local/share/applications"
     local cmd='/usr/bin/env XDG_CURRENT_DESKTOP=Denial:GNOME GBM_BACKENDS_PATH=/usr/lib/p30/gbm GBM_BACKEND=p30 /usr/bin/google-chrome-stable --enable-features=AcceleratedVideoEncoder,ChromeOSHWVBREncoding'
