@@ -16,9 +16,6 @@ Arch Linux ARM userspace packages for the Teclast P30 (P5Y6, UMS9230), intended 
 | [p30-camera](p30-camera/) | Fast GTK3/PipeWire preview, JPEG and H.264 MP4 with optional AAC | 960×540, front and rear, live frame counter |
 | [p30-vsp-encode](p30-vsp-encode/) | NV12 to Annex B H.264 | Needs the locally prepared AVC encoder |
 | [p30-gbm](p30-gbm/) | Shared NV12 GBM backend | Works independently of Chrome |
-| [p30-chrome-vsp](p30-chrome-vsp/) | Optional Chrome desktop launcher | Requires p30-chrome and p30-gbm |
-| [p30-chromium](p30-chromium/) | Native ARM64 Chromium with VA-API and P30 GBM | Build candidate only, browser not yet compiled or tested |
-| [p30-chrome](p30-chrome/) | Local packaging recipe for official ARM64 Chrome | Requires separately installed VA-API drivers and proprietary runtime libraries |
 
 ## Build and Install
 
@@ -36,7 +33,7 @@ systemctl --user daemon-reload
 systemctl --user restart wireplumber
 ```
 
-Board-level packages are based on the device/root of p30-mainline and are packaged with the original install paths and permissions. 0.158-2 excludes the old Firefox ESR launcher and policies that weaken sandbox protection. Do not install two differently named board-level packages at the same time. Vendor firmware, proprietary decoding libraries, and device keys are not included. Download URLs for Chrome and Mesa change with upstream updates; if a checksum does not match, verify the new version rather than skipping verification.
+Board-level packages are based on the device/root of p30-mainline and are packaged with the original install paths and permissions. 0.158-2 excludes the old Firefox ESR launcher and policies that weaken sandbox protection. Do not install two differently named board-level packages at the same time. Vendor firmware, proprietary decoding libraries, and device keys are not included. Download URLs for Mesa change with upstream updates; if a checksum does not match, verify the new version rather than skipping verification.
 
 ## Releases
 
@@ -107,10 +104,19 @@ in its launcher. Chrome is optional.
 When migrating from `p30-chrome-vsp` 1-3 or earlier, first remove that package
 with `sudo pacman -R p30-chrome-vsp` to release the shared library path.
 Build and install `p30-gbm` with `makepkg -si` in its recipe directory.
-Chrome 159 users can then install `p30-chrome-vsp` 1-4 and restart Chrome
-from the desktop. This launcher enables AcceleratedVideoEncoder and
-ChromeOSHWVBREncoding. To remove Chrome while keeping the backend, use
-`sudo pacman -R p30-chrome-vsp p30-chrome` if both packages are installed.
+
+Install your preferred browser separately. For example, to select the backend
+for one Chromium desktop launcher, keep its existing arguments and prefix
+the executable with the two GBM variables:
+
+```ini
+Exec=/usr/bin/env GBM_BACKENDS_PATH=/usr/lib/p30/gbm GBM_BACKEND=p30 /usr/bin/chromium %U
+```
+
+For Chrome or Thorium, use the executable and arguments from its own launcher.
+Chrome 159 encoding tests also used
+`--enable-features=AcceleratedVideoEncoder,ChromeOSHWVBREncoding`.
+Available codecs depend on the browser build. Restart the browser fully.
 
 For direct testing from the driver repository use
 
@@ -171,10 +177,8 @@ p30-camera to enable the fast camera shortcut.
 On Denial, Chromium 159 can connect directly even when v2rayN has set
 `org.gnome.system.proxy` to manual. Setting `XDG_CURRENT_DESKTOP=Denial:GNOME`
 for the browser lets it read those settings without a fixed proxy address.
-The P30 Chromium build recipe and p30-chrome-vsp 1-4 include this in their
-desktop entries. For stock Arch Chromium or an existing Chrome installation,
-run the following as the desktop user. It preserves the P30 Chrome GPU flags
-and skips existing user overrides.
+Run the following as the desktop user for an installed Chromium or Chrome.
+It keeps existing launch arguments and skips user overrides.
 
 ```bash
 dest="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
