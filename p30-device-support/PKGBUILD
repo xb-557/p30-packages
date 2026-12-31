@@ -1,6 +1,6 @@
 pkgname=p30-device-support
 pkgver=0.158
-pkgrel=2
+pkgrel=3
 pkgdesc='Teclast P30 board services and desktop integration'
 arch=(any)
 url='https://github.com/xb-557/p30-packages'
@@ -83,7 +83,7 @@ sha256sums=(
   '497e2f061d039f75850295a9325a3c31f0a8f8bf1e27a424bdd80bbd8e1929aa'
   '2d15ccc5eba2e8d9f04cd281eedd0928be40612c2555b0325c74f943b0f3e5d6'
   'da595d6ce6161e18529e4310575c40572f15fc6e2a071b2897a5500d629968b0'
-  '426f0be1e693aecb89c0e28da9792041a77d337b1bbe0402d31a1dbc25e6c31d'
+  '23d877cc6e7a7339a98cdf3629ec64bdf4915f2aafbda8f5fefabaf389249f2d'
   '9d056dffd54b6f06c9478e06513adb7c629f90d26a48e045a6ac64b30c15dc8f'
   '66ee096169a62a2c169252e4c0ea228d80f81762208da0755121d2b555053d39'
   '9c5f5e65d91b8acdc9979e85a072d5bdac8f21ab154f19ad6af225b470a5c897'

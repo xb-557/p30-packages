@@ -85,7 +85,9 @@ def main():
 
     state = state_p.read_text().strip()
     if state == "running":
-        print("remoteproc running; check RPMsg and IIO separately")
+        print("PMSYS running; checking SensorHub without restarting CM4")
+        if not has_shub_accel():
+            ensure_shub_accel(rproc)
         return
     if state != "offline" or trusty_param.read_text().strip() != "N":
         sys.exit("PMSYS is not in its initial state; do not retry in this boot")
@@ -123,6 +125,8 @@ def ensure_shub_accel(rproc: Path) -> None:
         time.sleep(0.2)
     else:
         open_attr = rproc / f"{rproc.name}:sipc" / "p30_shub_open"
+        dev_name = f"{rproc.name}:sipc.4.sbuf.shub_main.0.0"
+        drv_dir = Path("/sys/bus/rpmsg/drivers/sprd-shub")
         if open_attr.exists():
             try:
                 open_attr.write_text("recover\n")
@@ -130,17 +134,27 @@ def ensure_shub_accel(rproc: Path) -> None:
             except OSError as exc:
                 print(f"4) SIPC ch4 recover skipped: {exc}")
             time.sleep(0.5)
-            dev_name = f"{rproc.name}:sipc.4.sbuf.shub_main.0.0"
-            drv_dir = Path("/sys/bus/rpmsg/drivers/sprd-shub")
             if drv_dir.exists() and not (drv_dir / dev_name).exists():
                 try:
                     (drv_dir / "bind").write_text(dev_name + "\n")
                     print(f"5) Rebound sprd-shub ({dev_name})")
                 except OSError as exc:
                     print(f"5) sprd-shub bind skipped: {exc}")
-        for _ in range(30):
+        # The RPMsg driver can bind before CM4 answers GET_FWVERSION.
+        # A bound endpoint alone does not imply that IIO was registered.
+        for attempt in range(30):
             if has_shub_accel():
                 break
+            if attempt == 12 and open_attr.exists():
+                endpoint = drv_dir / dev_name
+                if (endpoint.is_symlink() and not has_shub_accel()
+                        and not any(endpoint.glob("sprd-shub-accel.*"))):
+                    try:
+                        (drv_dir / "unbind").write_text(dev_name + "\n")
+                        (drv_dir / "bind").write_text(dev_name + "\n")
+                        print("6) Reprobed silent SensorHub endpoint once")
+                    except OSError as exc:
+                        print(f"WARN: SensorHub reprobe failed: {exc}")
             time.sleep(0.2)
     # CM4 can send OPEN for pm_gnss without completing SBUF_INIT. The
     # kernel rejects recover7 when already initialized or force-closed.
