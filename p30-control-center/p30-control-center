@@ -677,15 +677,190 @@ def privileged(action, value):
         raise SystemExit("无效设置")
 
 
+# Source strings are also the keys for in-place language changes.
+EN = {
+    "P30 控制中心": "P30 Control Center",
+    "状态": "Status",
+    "电池": "Battery",
+    "处理器": "Processor",
+    "系统": "System",
+    "电源": "Power",
+    "充电管理": "Charging",
+    "区间旁路": "Charge range",
+    "常驻旁路": "Bypass",
+    "允许充满": "Full charge",
+    "恢复 %": "Resume %",
+    "暂停 %": "Pause %",
+    "应用充电策略": "Apply charging policy",
+    "休眠时关闭无线模块": "Turn off wireless during suspend",
+    "实验功能，休眠时断开 Wi-Fi 和蓝牙，唤醒后重新连接。蓝牙键鼠无法唤醒平板。": "Experimental. Wi-Fi and Bluetooth reconnect after resume. Bluetooth keyboards and mice cannot wake the tablet.",
+    "启用": "Enable",
+    "停用": "Disable",
+    "温度保护": "Thermal protection",
+    "电池达到 {stop} °C 时暂停充电，降至 {resume} °C 后恢复所选策略。": "Charging pauses at {stop} °C. The selected policy resumes at {resume} °C.",
+    "显示与性能": "Display & performance",
+    "CPU 调频": "CPU scaling",
+    "均衡": "Balanced",
+    "按需": "On demand",
+    "性能": "Performance",
+    "应用 CPU 策略": "Apply CPU policy",
+    "DDR 自动调频": "Automatic DDR scaling",
+    "仅本次开机生效。运行时最低 768 MHz，系统休眠前降至最低 256 MHz。": "Resets on reboot. The minimum is 768 MHz while awake and 256 MHz before suspend.",
+    "读取频率": "Read frequency",
+    "熄屏时关闭面板供电": "Power down the panel when the screen is off",
+    "实验功能，亮屏可能稍慢。选择会保存，重启后亮屏时恢复。": "Experimental. The screen may wake more slowly. This setting is saved and restored after reboot.",
+    "屏幕亮度": "Screen brightness",
+    "设置亮度": "Set brightness",
+    "网络": "Network",
+    "开启热点会断开当前 Wi-Fi。没有其他上行网络时，只能局域网互联。": "Starting the hotspot disconnects Wi-Fi. Without another internet connection, only local networking is available.",
+    "开启热点": "Start hotspot",
+    "关闭热点": "Stop hotspot",
+    "相机": "Camera",
+    "预览分辨率": "Preview resolution",
+    "关闭相机后切换。会重启 WirePlumber，短暂中断音视频。流畅模式也限制其他应用的相机分辨率。": "Close the camera first. Restarting WirePlumber briefly interrupts audio and video. Smooth preview also limits camera resolution in other apps.",
+    "流畅预览": "Smooth preview",
+    "全分辨率": "Full resolution",
+    "打开相机": "Open camera",
+    "P30 流畅相机": "P30 Camera",
+    "系统启动": "Boot",
+    "双系统": "Dual boot",
+    "当前运行 Linux。切换前请保存工作，下一步需要确认重启。": "Linux is running. Save your work before switching. You will be asked to confirm the restart.",
+    "重启到安卓…": "Restart in Android…",
+    "语言": "Language",
+    "界面语言": "Interface language",
+    "仅更改控制中心的语言，选择后立即生效。": "Applies immediately to Control Center only.",
+    "无法保存语言设置": "Could not save the language preference",
+    "未识别设备频率表，已禁用调节。": "Unknown frequency table. Adjustments are disabled.",
+    "节能": "Eco",
+    "极致": "Max",
+    "自定义": "Custom",
+    "最低 MHz": "Minimum MHz",
+    "最高 MHz": "Maximum MHz",
+    "开机恢复此范围": "Restore this range at startup",
+    "应用 GPU 策略": "Apply GPU policy",
+    "保留系统温控。高频会增加功耗和发热。": "Thermal limits stay active. Higher frequencies increase power use and heat.",
+    "最低频率不能高于最高频率": "Minimum frequency cannot exceed maximum frequency",
+    "温度未知": "Temperature unavailable",
+    "休眠": "Suspended",
+    "空闲": "Idle",
+    "负载估计 ": "Est. load ",
+    "采样中": "Sampling",
+    "不可用": "Unavailable",
+    "当前范围  ": "Current range  ",
+    "暂停电量至少比恢复电量高 5 个百分点。": "Pause must be at least 5 percentage points above resume.",
+    "电量降至 {a}% 时恢复充电，充至 {b}% 时切换旁路。区间内保持原状态。": "Resume charging at {a}% and switch to bypass at {b}%. Keep the current state in between.",
+    "接电后持续旁路，不使用区间设置。仅在电量降至 {a}% 时补电，达到 {b}% 后再次旁路。": "Stay in bypass while plugged in. Charge only from {a}% to {b}%, then resume bypass.",
+    "允许正常充电至满电，不使用区间设置。": "Charge normally to 100%. The charge range is ignored.",
+    "热点已开启": "Hotspot started",
+    "热点已关闭": "Hotspot stopped",
+    "热点切换失败": "Could not switch the hotspot",
+    "正在切换热点…": "Switching hotspot…",
+    "本次 DDR 采样 ": "DDR sample ",
+    "无法读取 DDR 频率": "Could not read the DDR frequency",
+    "已停用": "Disabled",
+    "已启用": "Enabled",
+    "休眠节能": "Suspend power saving",
+    "恢复未确认，请重启": "Restore unconfirmed. Please restart.",
+    "内核不支持": "Unsupported kernel",
+    "本次启动暂无休眠记录": "No suspend records since boot",
+    "系统默认": "System default",
+    "未知": "Unknown",
+    "手动": "Manual",
+    "自动": "Automatic",
+    "关闭": "Off",
+    "调度器  {scheduler}    系统代理设置  {proxy}": "Scheduler  {scheduler}    System proxy  {proxy}",
+    "未接电源": "Unplugged",
+    "温度保护 · 暂停充电": "Charging paused by thermal protection",
+    "旁路供电": "Bypass power",
+    "充电中": "Charging",
+    "已充满": "Full",
+    "未充电": "Not charging",
+    "放电中": "Discharging",
+    "{a}% 恢复 / {b}% 暂停": "Resume at {a}% / pause at {b}%",
+    "仅 {a}% 应急补电": "Emergency charging at {a}%",
+    "当前策略   ": "Current policy   ",
+    "当前调频策略   ": "Current governor   ",
+    "等待传感器数据": "Waiting for sensors",
+    "已应用": "Applied",
+    "执行失败": "Action failed",
+    "策略写入后与选择不一致，请检查配置": "Saved policy differs from your selection. Check the settings.",
+    "已保存充电策略，请以当前电池状态为准": "Charging policy saved. Check battery status for the current mode.",
+    "请先在 NetworkManager 创建 P30-Hotspot 配置": "Create a P30-Hotspot profile in NetworkManager first",
+    "P30-Hotspot 配置不是热点": "P30-Hotspot is not a hotspot profile",
+    "频率范围无效": "Invalid frequency range",
+    "需要内核动态调频模式": "Dynamic frequency scaling is required",
+    "温控正在限频，请稍后再试": "Thermal throttling is active. Try again later.",
+    "频率回读不符": "Frequency verification failed",
+    "设备或权限不匹配": "Unsupported device or insufficient permissions",
+    "当前内核不支持 DDR 调频": "This kernel does not support DDR scaling",
+    "调频失败，请检查 DDR 状态": "Scaling failed. Check DDR status.",
+    "请在内屏亮起后再切换": "Turn on the built-in display first",
+    "面板设置未生效": "Panel setting did not take effect",
+    "无法保存面板设置": "Could not save the panel setting",
+    "无效设置": "Invalid setting",
+    "上次休眠": "Last suspend",
+    "最近离线": "Last unplugged suspend",
+    " 分 ": " min ",
+    " 秒": " s",
+    "电源接入或状态未知，不估算耗电": "External power connected or unknown. No estimate available.",
+    "电量计数据不足": "Insufficient battery data",
+    "时间短或电量变化不足": "Too short or too little battery change",
+    "面板节电开": "Panel power saving on",
+    "面板节电关": "Panel power saving off",
+    "估计耗电 ": "Estimated use ",
+    "平均 ": "Average "
+}
+SLEEP_PHRASES = ('上次休眠', '最近离线', ' 分 ', ' 秒', '电源接入或状态未知，不估算耗电', '电量计数据不足', '时间短或电量变化不足', '面板节电开', '面板节电关', '估计耗电 ', '平均 ')
+
+
 class Panel(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.p30.Settings")
+
+    def tr(self, text):
+        return EN.get(text, text) if self.language == "en" else text
+
+    def localize(self, widget, text, **values):
+        if text in EN:
+            update = widget.set_title if isinstance(widget, Gtk.Window) else widget.set_label
+            self.translations.append((update, text, values))
+            update(self.tr(text).format(**values))
+        return widget
+
+    def sleep_text(self, text):
+        # Sleep records are shared with the system service and stored in Chinese.
+        if self.language == "en":
+            for key in SLEEP_PHRASES:
+                text = text.replace(key, EN[key])
+        return text
+
+    def change_language(self, button, code):
+        if not button.get_active() or code == self.language:
+            return
+        try:
+            self.language_path.parent.mkdir(parents=True, exist_ok=True)
+            Gio.File.new_for_path(str(self.language_path)).replace_contents(
+                code.encode(), None, False, Gio.FileCreateFlags.PRIVATE, None)
+        except (OSError, GLib.Error):
+            self.languages[self.language == "en"].set_active(True)
+            self.msg.set_text(self.tr("无法保存语言设置"))
+            return
+        self.language = code
+        for update, text, values in self.translations:
+            update(self.tr(text).format(**values))
+        self.describe()
+        if hasattr(self, "gmode"):
+            self.gselect()
+        self.refresh()
 
     def do_activate(self):
         if self.get_active_window():
             self.get_active_window().present()
             return
-        win = Gtk.ApplicationWindow(application=self, title="P30 控制中心")
+        self.language_path = Path(GLib.get_user_config_dir())/"p30-control-center/language"
+        self.language = "en" if read(self.language_path) == "en" else "zh"
+        self.translations = []
+        win = self.localize(Gtk.ApplicationWindow(application=self), "P30 控制中心")
         win.set_default_size(840, 580)
         icons = Gtk.IconTheme.get_for_display(win.get_display())
         if not icons.has_icon("computer-symbolic"):
@@ -754,8 +929,8 @@ class Panel(Gtk.Application):
             spin.set_width_chars(3)
         self.low.set_value(int(cfg.get("START_PCT", 60)))
         self.high.set_value(int(cfg.get("STOP_PCT", 80)))
-        self.thresholds = self.row(Gtk.Label(label="恢复 %"), self.low,
-                                   Gtk.Label(label="暂停 %"), self.high)
+        self.thresholds = self.row(self.localize(Gtk.Label(), "恢复 %"), self.low,
+                                   self.localize(Gtk.Label(), "暂停 %"), self.high)
         self.apply_power = self.button("应用充电策略", self.power)
         self.apply_power.add_css_class("suggested-action")
         self.box.append(self.apply_power)
@@ -771,10 +946,15 @@ class Panel(Gtk.Application):
         self.row(self.button("启用", lambda *_: self.setval("wcn-policy", "enable")),
                  self.button("停用", lambda *_: self.setval("wcn-policy", "disable")))
         self.card("温度保护")
-        self.label(f"电池达到 {cfg.get('MAX_TEMP_C', 42)} °C 时暂停充电，降至 "
-                   f"{cfg.get('RESUME_TEMP_C', 38)} °C 后恢复所选策略。", "dim-label")
+        self.label("电池达到 {stop} °C 时暂停充电，降至 {resume} °C 后恢复所选策略。", "dim-label",
+                   stop=cfg.get("MAX_TEMP_C", 42), resume=cfg.get("RESUME_TEMP_C", 38))
 
         self.page("显示与性能", "video-display-symbolic")
+        self.card("CPU 调频")
+        active = read(CPU/"policy0/scaling_governor")
+        self.gov = self.choices(["均衡", "按需", "性能"], GOVS.index(active) if active in GOVS else 0)
+        self.governor = self.label("", "dim-label")
+        self.box.append(self.button("应用 CPU 策略", lambda *_: self.setval("cpu", GOVS[self.selected(self.gov)])))
         self.gpu_page()
         self.card("DDR 自动调频")
         self.ddr_status = self.label("", "dim-label")
@@ -794,12 +974,6 @@ class Panel(Gtk.Application):
         self.light.set_value(int(read(LIGHT/"brightness","1"))*100/max(1,int(read(LIGHT/"max_brightness","1"))))
         self.light.set_draw_value(True)
         self.row(self.light, self.button("设置亮度", lambda *_: self.setval("light", str(round(self.light.get_value())))))
-        self.card("CPU 调频")
-        active = read(CPU/"policy0/scaling_governor")
-        self.gov = self.choices(["均衡", "按需", "性能"], GOVS.index(active) if active in GOVS else 0)
-        self.governor = self.label("", "dim-label")
-        self.box.append(self.button("应用 CPU 策略", lambda *_: self.setval("cpu", GOVS[self.selected(self.gov)])))
-
         self.page("网络", "network-wireless-symbolic")
         self.card("P30-Hotspot")
         self.label("开启热点会断开当前 Wi-Fi。没有其他上行网络时，只能局域网互联。", "dim-label")
@@ -819,6 +993,12 @@ class Panel(Gtk.Application):
         self.card("双系统")
         self.label("当前运行 Linux。切换前请保存工作，下一步需要确认重启。", "dim-label")
         self.box.append(self.button("重启到安卓…", lambda *_: sp.Popen(["p30-boot-android","--gui"])))
+        self.page("语言", "preferences-desktop-locale-symbolic")
+        self.card("界面语言")
+        self.languages = self.choices(["简体中文", "English"], int(self.language == "en"))
+        for button, code in zip(self.languages, ("zh", "en")):
+            button.connect("toggled", self.change_language, code)
+        self.label("仅更改控制中心的语言，选择后立即生效。", "dim-label")
         self.nav[0].set_active(True)
         self.refresh()
         tid = GLib.timeout_add_seconds(3, self.refresh)
@@ -845,11 +1025,11 @@ class Panel(Gtk.Application):
         self.grows = []
         for title, buttons in (("最低 MHz", self.glow), ("最高 MHz", self.ghigh)):
             group = buttons[0].get_parent()
-            label = Gtk.Label(label=title, xalign=0)
+            label = self.localize(Gtk.Label(xalign=0), title)
             self.box.insert_child_after(label, group.get_prev_sibling())
             self.grows.extend([label, group])
         self.gdesc = self.label("", "dim-label")
-        self.persist = Gtk.CheckButton(label="开机恢复此范围")
+        self.persist = self.localize(Gtk.CheckButton(), "开机恢复此范围")
         self.persist.set_active(GPU_STATE.is_file())
         self.box.append(self.persist)
         self.gapply = self.button("应用 GPU 策略", self.change_gpu)
@@ -868,22 +1048,22 @@ class Panel(Gtk.Application):
             self.steps[self.selected(self.glow)], self.steps[self.selected(self.ghigh)])
         self.pending_gpu = f"{low}:{high}"
         self.gapply.set_sensitive(low <= high)
-        self.gdesc.set_text(f"{mhz(low)} – {mhz(high)} MHz · 保留系统温控。高频会增加功耗和发热。"
-                            if low <= high else "最低频率不能高于最高频率")
+        self.gdesc.set_text(f"{mhz(low)} – {mhz(high)} MHz · " + self.tr("保留系统温控。高频会增加功耗和发热。")
+                            if low <= high else self.tr("最低频率不能高于最高频率"))
 
     def change_gpu(self, *_):
         self.setval("gpu", self.pending_gpu + (":1" if self.persist.get_active() else ":0"))
 
     def gpu_refresh(self):
         temp = read(GPU_TEMP) if GPU_TEMP else ""
-        degrees = f"{int(temp)/1000:.1f} °C" if temp else "温度未知"
+        degrees = f"{int(temp)/1000:.1f} °C" if temp else self.tr("温度未知")
         asleep = read(GPU/"device/power/runtime_status") in ("suspended", "suspending")
-        current = "休眠" if asleep else mhz(int(read(GPU/"cur_freq","0"))) + " MHz"
-        load = "空闲" if asleep else "负载估计 " + self.load_text
+        current = self.tr("休眠") if asleep else mhz(int(read(GPU/"cur_freq","0"))) + " MHz"
+        load = self.tr("空闲") if asleep else self.tr("负载估计 ") + self.tr(self.load_text)
         self.gpu_reading.set_text(f"{current}    {degrees}    {load}")
         if self.steps:
             lo, hi = gpu_limits()
-            self.gpu_range.set_text(f"当前范围  {mhz(lo)} – {mhz(hi)} MHz")
+            self.gpu_range.set_text(self.tr("当前范围  ") + f"{mhz(lo)} – {mhz(hi)} MHz")
         if not asleep and not self.sampling and self.stack.get_visible_child_name() == "显示与性能":
             self.sampling = True
             import threading
@@ -904,7 +1084,7 @@ class Panel(Gtk.Application):
         line = Gtk.Box(spacing=10)
         if Gtk.IconTheme.get_for_display(self.rail.get_display()).has_icon(icon):
             line.append(Gtk.Image.new_from_icon_name(icon))
-        line.append(Gtk.Label(label=title))
+        line.append(self.localize(Gtk.Label(wrap=True, max_width_chars=16, xalign=0), title))
         button.set_child(line)
         if self.nav:
             button.set_group(self.nav[0])
@@ -938,7 +1118,7 @@ class Panel(Gtk.Application):
         group.add_css_class("choice")
         buttons = []
         for name in names:
-            button = Gtk.ToggleButton(label=name)
+            button = self.localize(Gtk.ToggleButton(label=name), name)
             if buttons:
                 button.set_group(buttons[0])
             group.append(button)
@@ -963,15 +1143,15 @@ class Panel(Gtk.Application):
         if not valid:
             text = "暂停电量至少比恢复电量高 5 个百分点。"
         elif mode == "conservation":
-            text = f"电量降至 {a}% 时恢复充电，充至 {b}% 时切换旁路。区间内保持原状态。"
+            text = self.tr("电量降至 {a}% 时恢复充电，充至 {b}% 时切换旁路。区间内保持原状态。").format(a=a, b=b)
         elif mode == "bypass":
-            text = f"接电后持续旁路，不使用区间设置。仅在电量降至 {self.emergency}% 时补电，达到 {self.emergency+5}% 后再次旁路。"
+            text = self.tr("接电后持续旁路，不使用区间设置。仅在电量降至 {a}% 时补电，达到 {b}% 后再次旁路。").format(a=self.emergency, b=self.emergency + 5)
         else:
             text = "允许正常充电至满电，不使用区间设置。"
-        self.hint.set_text(text)
+        self.hint.set_text(self.tr(text))
 
-    def label(self,text,style=None):
-        label=Gtk.Label(label=text,xalign=0,wrap=True)
+    def label(self,text,style=None,**values):
+        label=self.localize(Gtk.Label(label=text,xalign=0,wrap=True), text, **values)
         if style: label.add_css_class(style)
         self.box.append(label)
         return label
@@ -988,7 +1168,7 @@ class Panel(Gtk.Application):
         import threading
         def finish(message):
             self.hotspot_row.set_sensitive(True)
-            self.msg.set_text(message)
+            self.msg.set_text(self.tr(message))
             return False
         def worker():
             try:
@@ -1000,11 +1180,11 @@ class Panel(Gtk.Application):
                 message = str(exc)
             GLib.idle_add(finish, message)
         self.hotspot_row.set_sensitive(False)
-        self.msg.set_text("正在切换热点…")
+        self.msg.set_text(self.tr("正在切换热点…"))
         threading.Thread(target=worker, daemon=True).start()
 
     def button(self,title,fn):
-        b=Gtk.Button(label=title)
+        b=self.localize(Gtk.Button(label=title), title)
         b.set_size_request(-1,42)
         b.connect("clicked",fn)
         return b
@@ -1013,32 +1193,33 @@ class Panel(Gtk.Application):
         try:
             result = sp.run(["sudo", "-n", "/usr/bin/p30-control-center", "ddr", "sample"],
                             capture_output=True, text=True, timeout=3, check=True)
-            self.msg.set_text(f"本次 DDR 采样 {int(result.stdout)} MHz")
+            self.msg.set_text(self.tr("本次 DDR 采样 ") + f"{int(result.stdout)} MHz")
         except (ValueError, OSError, sp.SubprocessError):
-            self.msg.set_text("无法读取 DDR 频率")
+            self.msg.set_text(self.tr("无法读取 DDR 频率"))
 
     def refresh(self):
         policy = read(DDR_POLICY)
-        self.ddr_status.set_text({"0": "已停用", "768": "已启用", "256": "休眠节能",
-                                  "error": "恢复未确认，请重启"}.get(policy, "内核不支持"))
+        self.ddr_status.set_text({"0": self.tr("已停用"), "768": self.tr("已启用"), "256": self.tr("休眠节能"),
+                                  "error": self.tr("恢复未确认，请重启")}.get(policy, self.tr("内核不支持")))
         self.ddr_buttons[0].set_sensitive(policy == "0")
         self.ddr_buttons[1].set_sensitive(policy in ("256", "768"))
         self.ddr_buttons[2].set_sensitive(policy in ("0", "256", "768"))
         power = read(PANEL_POWER)
         ready = panel_ready()
-        self.panel_status.set_text({"Y": "已启用", "N": "已停用"}.get(power, "内核不支持"))
+        self.panel_status.set_text({"Y": self.tr("已启用"), "N": self.tr("已停用")}.get(power, self.tr("内核不支持")))
         for button, value in zip(self.panel_buttons, ("Y", "N")):
             button.set_sensitive(ready and power != value)
-        self.wcn_status.set_text("已启用" if WCN_LINK.is_symlink() else "已停用")
-        last = read(SLEEP_RESULT, "本次启动暂无休眠记录")
+        self.wcn_status.set_text(self.tr("已启用") if WCN_LINK.is_symlink() else self.tr("已停用"))
+        last = read(SLEEP_RESULT, self.tr("本次启动暂无休眠记录"))
         offline = read(SLEEP_STATE.parent/"offline")
-        self.last_sleep.set_text(last + ("\n" + offline if offline and "mAh" not in last else ""))
+        self.last_sleep.set_text(self.sleep_text(last + ("\n" + offline if offline and "mAh" not in last else "")))
         scx = Path("/sys/kernel/sched_ext")
         state = read(scx/"state")
         scheduler = "系统默认" if state == "disabled" else read(scx/"root/ops", "未知")
         mode = self.proxy.get_string("mode")
         proxy = {"manual":"手动", "auto":"自动", "none":"关闭"}.get(mode, "未知")
-        self.policy.set_text(f"调度器  {scheduler}    系统代理设置  {proxy}")
+        self.policy.set_text(self.tr("调度器  {scheduler}    系统代理设置  {proxy}").format(
+            scheduler=self.tr(scheduler), proxy=self.tr(proxy)))
         try:
             ma=int(read(POWER/"current_now"))/1000
             v=int(read(POWER/"voltage_now"))/1e6
@@ -1055,31 +1236,33 @@ class Panel(Gtk.Application):
             else:
                 state = {"Charging": "充电中", "Full": "已充满", "Not charging": "未充电",
                          "Discharging": "放电中"}.get(status, status)
-            summary = f"{read(POWER/'capacity')}%   ·   {state}   ·   {t:.1f} °C"
+            summary = f"{read(POWER/'capacity')}%   ·   {self.tr(state)}   ·   {t:.1f} °C"
             self.battery.set_text(summary)
             self.power_state.set_text(summary + f"   ·   {ma:+.0f} mA")
             self.electric.set_text(f"{v:.2f} V   {ma:+.0f} mA   {ma*v/1000:+.2f} W")
             cfg = settings(CONFIG)
             current = cfg.get("MODE", "")
             name = MODE_NAMES[MODES.index(current)] if current in MODES else "未知"
+            name = self.tr(name)
             if current == "conservation":
-                name += f"  ·  {cfg.get('START_PCT',60)}% 恢复 / {cfg.get('STOP_PCT',80)}% 暂停"
+                name += "  ·  " + self.tr("{a}% 恢复 / {b}% 暂停").format(
+                    a=cfg.get("START_PCT", 60), b=cfg.get("STOP_PCT", 80))
             elif current == "bypass":
-                name += f"  ·  仅 {cfg.get('EMERGENCY_PCT',20)}% 应急补电"
+                name += "  ·  " + self.tr("仅 {a}% 应急补电").format(a=cfg.get("EMERGENCY_PCT", 20))
             self.active_mode.set_text(name)
-            self.applied.set_text("当前策略   " + name)
-            self.governor.set_text("当前调频策略   " + read(CPU/"policy0/scaling_governor"))
+            self.applied.set_text(self.tr("当前策略   ") + name)
+            self.governor.set_text(self.tr("当前调频策略   ") + read(CPU/"policy0/scaling_governor"))
             cpu=" / ".join(str(int(read(f,"0"))//1000) for f in sorted(CPU.glob("policy*/scaling_cur_freq")))
             current, degrees = self.gpu_refresh()
             self.metrics.set_text(f"CPU  {cpu} MHz    GPU  {current} · {degrees}")
         except ValueError:
-            self.metrics.set_text("等待传感器数据")
+            self.metrics.set_text(self.tr("等待传感器数据"))
         return True
 
     def run_cmd(self,args):
         try:
             r=sp.run(args,capture_output=True,text=True,timeout=12)
-            self.msg.set_text("已应用" if not r.returncode else r.stderr[-160:] or "执行失败")
+            self.msg.set_text(self.tr("已应用" if not r.returncode else r.stderr.strip()[-160:] or "执行失败"))
             self.refresh()
             return r.returncode==0
         except (OSError,sp.TimeoutExpired) as e:
@@ -1095,16 +1278,16 @@ class Panel(Gtk.Application):
         if mode=="conservation":
             a,b=self.low.get_value_as_int(),self.high.get_value_as_int()
             if b-a<5:
-                self.msg.set_text("暂停电量至少比恢复电量高 5 个百分点")
+                self.msg.set_text(self.tr("暂停电量至少比恢复电量高 5 个百分点。"))
                 return
             args+=["--start",str(a),"--stop",str(b)]
         if self.run_cmd(args):
             cfg = settings(CONFIG)
             if cfg.get("MODE") != mode or (mode == "conservation" and
                     (cfg.get("START_PCT"), cfg.get("STOP_PCT")) != (str(a), str(b))):
-                self.msg.set_text("策略写入后与选择不一致，请检查配置")
+                self.msg.set_text(self.tr("策略写入后与选择不一致，请检查配置"))
             else:
-                self.msg.set_text("已保存充电策略，请以当前电池状态为准")
+                self.msg.set_text(self.tr("已保存充电策略，请以当前电池状态为准"))
 
     def camera(self,limit):
         path=Path.home()/".config/systemd/user/wireplumber.service.d/95-p30-preview.conf"
