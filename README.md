@@ -229,6 +229,13 @@ Battery-only retest with wireless shutdown disabled: 364 seconds, one s2idle ent
 
 With the built-in display lit, select 显示与性能 → 熄屏时关闭面板供电 → 启用. This experimental option applies to every screen blank until disabled. The ER88577 panel runs cold initialization on wake, which may take longer. The stock kernel parameter defaults to off on the P30 build. Version 1-10 remembers this choice with p30-panel-power.service. To recover from a dark panel over USB, run systemctl disable p30-panel-power.service and reboot normally. Never force the parameter off while the panel rails are down.
 
+Control Center 1-17 waits up to 30 seconds for a lit DSI panel at boot
+when restoring an enabled setting. A timeout leaves the kernel setting
+unchanged. Offline sleep estimates include the panel policy sampled before
+suspend. This label records the setting, not a measurement of the rails.
+The P30 uses systemd freeze (s2idle). Keep the wireless shutdown option
+disabled while investigating panel savings to avoid mixing the two changes.
+
 On kernel 2541b59de, one unplugged 364-second sleep with the option enabled measured 2.9 mAh (28.7 mA estimated). An earlier 364-second run with it disabled measured 69.9 mA. Both used accelerometer pause and normal wireless sleep. Different boots and battery levels limit the comparison. These short samples do not predict overnight battery life.
 
 

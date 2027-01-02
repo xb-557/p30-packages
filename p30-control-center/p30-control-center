@@ -64,7 +64,7 @@ def sleep_sample():
     import time
     # CLOCK_BOOTTIME includes suspend while CLOCK_MONOTONIC excludes it.
     return dict(offset=time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic(),
-                uah=read(POWER/"charge_now"), online=read(CHARGER))
+                uah=read(POWER/"charge_now"), online=read(CHARGER), panel=read(PANEL_POWER))
 
 
 def sleep_summary(before, after):
@@ -81,7 +81,9 @@ def sleep_summary(before, after):
     used = (int(before["uah"]) - int(after["uah"])) / 1000
     if seconds < 300 or used <= 0:
         return text + "时间短或电量变化不足"
-    return text + f"估计耗电 {used:.1f} mAh · 平均 {used*3600/seconds:.1f} mA"
+    mode = {"Y": "面板节电开", "N": "面板节电关"}.get(before.get("panel"))
+    return (text + f"估计耗电 {used:.1f} mAh · 平均 {used*3600/seconds:.1f} mA"
+            + (f" · {mode}" if mode else ""))
 
 
 def sleep_accel(pre):
@@ -586,6 +588,23 @@ def panel_ready():
             and read(LIGHT/"bl_power") == "0" and read(PANEL_POWER) in ("Y", "N"))
 
 
+def restore_panel_at_boot():
+    import time
+    # The compositor can finish bringing up DSI after the display manager starts.
+    link = Path("/etc/systemd/system/graphical.target.wants/p30-panel-power.service")
+    for attempt in range(61):
+        if not link.is_symlink() or read(PANEL_POWER) == "Y":
+            return
+        if panel_ready():
+            PANEL_POWER.write_text("Y")
+            if read(PANEL_POWER) != "Y":
+                raise SystemExit("面板节电设置恢复失败")
+            return
+        if attempt < 60:
+            time.sleep(0.5)
+    print("内屏尚未点亮，跳过本次面板节电恢复", flush=True)
+
+
 def privileged(action, value):
     if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
         raise SystemExit("设备或权限不匹配")
@@ -605,8 +624,7 @@ def privileged(action, value):
                 PANEL_POWER.write_text(previous)
             raise SystemExit("无法保存面板设置")
     elif action == "panel-restore" and value == "Y":
-        if panel_ready():
-            PANEL_POWER.write_text("Y")
+        restore_panel_at_boot()
     elif action == "wcn-policy" and value in ("enable", "disable"):
         sp.run(["systemctl", value, WCN_UNIT], check=True)
     elif action == "wcn-sleep" and value in ("pre", "post"):
