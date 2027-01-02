@@ -110,6 +110,19 @@ def sleep_accel(pre):
         return
 
 
+DDR = Path("/sys/devices/platform/soc/62010000.pmsys/remoteproc/remoteproc0/remoteproc0:sipc")
+DDR_POLICY = DDR/"p30_ddr_policy"
+
+
+def sleep_ddr(pre):
+    if read(DDR_POLICY) in ("768", "256"):
+        try:
+            DDR_POLICY.write_text("sleep" if pre else "wake")
+            print("DDR floor", read(DDR_POLICY), flush=True)
+        except OSError as exc:
+            print("DDR transition failed", exc, flush=True)
+
+
 def sleep_event(pre):
     import json, time
     if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
@@ -126,7 +139,9 @@ def sleep_event(pre):
             os.fchmod(f.fileno(), 0o600)
             json.dump(dict(sleep_sample(), targets=targets), f)
         sleep_accel(True)
+        sleep_ddr(True)
         return
+    sleep_ddr(False)
     sleep_accel(False)
     if not SLEEP_STATE.exists():
         return
@@ -608,7 +623,17 @@ def restore_panel_at_boot():
 def privileged(action, value):
     if os.geteuid() or b"teclast,p30" not in Path("/proc/device-tree/compatible").read_bytes().split(b"\0"):
         raise SystemExit("设备或权限不匹配")
-    if action == "panel-power" and value in ("Y", "N"):
+    if action == "ddr" and value in ("on", "off", "sample"):
+        if not DDR_POLICY.exists():
+            raise SystemExit("当前内核不支持 DDR 调频")
+        if value == "sample":
+            print(int((DDR/"p30_ddr_freq").read_text()))
+            return
+        try:
+            DDR_POLICY.write_text(value)
+        except OSError:
+            raise SystemExit("调频失败，请检查 DDR 状态")
+    elif action == "panel-power" and value in ("Y", "N"):
         # Disabling cold initialization with the rails off can strand a dark panel.
         if not panel_ready():
             raise SystemExit("请在内屏亮起后再切换")
@@ -751,6 +776,13 @@ class Panel(Gtk.Application):
 
         self.page("显示与性能", "video-display-symbolic")
         self.gpu_page()
+        self.card("DDR 自动调频")
+        self.ddr_status = self.label("", "dim-label")
+        self.label("仅本次开机生效。运行时最低 768 MHz，系统休眠前降至最低 256 MHz。", "dim-label")
+        self.ddr_buttons = [self.button("启用", lambda *_: self.setval("ddr", "on")),
+                            self.button("停用", lambda *_: self.setval("ddr", "off")),
+                            self.button("读取频率", self.sample_ddr)]
+        self.row(*self.ddr_buttons)
         self.card("熄屏时关闭面板供电")
         self.panel_status = self.label("", "dim-label")
         self.label("实验功能，亮屏可能稍慢。选择会保存，重启后亮屏时恢复。", "dim-label")
@@ -977,7 +1009,21 @@ class Panel(Gtk.Application):
         b.connect("clicked",fn)
         return b
 
+    def sample_ddr(self, *_):
+        try:
+            result = sp.run(["sudo", "-n", "/usr/bin/p30-control-center", "ddr", "sample"],
+                            capture_output=True, text=True, timeout=3, check=True)
+            self.msg.set_text(f"本次 DDR 采样 {int(result.stdout)} MHz")
+        except (ValueError, OSError, sp.SubprocessError):
+            self.msg.set_text("无法读取 DDR 频率")
+
     def refresh(self):
+        policy = read(DDR_POLICY)
+        self.ddr_status.set_text({"0": "已停用", "768": "已启用", "256": "休眠节能",
+                                  "error": "恢复未确认，请重启"}.get(policy, "内核不支持"))
+        self.ddr_buttons[0].set_sensitive(policy == "0")
+        self.ddr_buttons[1].set_sensitive(policy in ("256", "768"))
+        self.ddr_buttons[2].set_sensitive(policy in ("0", "256", "768"))
         power = read(PANEL_POWER)
         ready = panel_ready()
         self.panel_status.set_text({"Y": "已启用", "N": "已停用"}.get(power, "内核不支持"))
